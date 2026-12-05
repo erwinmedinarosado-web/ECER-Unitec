@@ -22,10 +22,12 @@ let showLabels = true;
 let tracks = [];
 let travelTime = 0;
 let phase = 0;
+let cableKey='';
 let frame = 0;
 let lastTime = 0;
 
 function loadPreset(name) {
+  cableKey='';
   preset = name;
   const values = structuredClone(presets[name]);
   voltage = values.voltage;
@@ -144,17 +146,22 @@ function drawDiagram() {
   const right = width - left;
   const span = (width - 2 * left - 56) / blocks.length;
   const components = [];
-  const wiring = [];
+  const wiring = [], cables=[];
+  function cable(key,label,path,color=mainColor){
+    cables.push({key,label,path,color});
+    return '<g class="cc-wire" data-cable="'+key+'" style="color:'+color+'">'+wire(path,'load-wire')+'</g>';
+  }
   const dots = [];
   const segments = [];
-  const mainTrack = (path, volts) => ({
+  const mainTrack = (path, volts, cableId) => ({
+    cableId,
     path, color: mainColor, current: result.totalCurrent, volts, power: result.totalPower,
   });
   const first = left + 28;
   const last = right - 28;
   const feed = `M ${center - 22} ${bottom} H ${left} V ${middle} H ${first}`;
-  wiring.push(wire(feed));
-  segments.push([mainTrack(feed, result.nodeVoltages[0])]);
+  wiring.push(cable('feed','Fuente (+) → primer bloque',feed));
+  segments.push([mainTrack(feed, result.nodeVoltages[0],'feed')]);
   result.groups.forEach((group, index) => {
     const start = first + index * span;
     const end = index === blocks.length - 1 ? last : start + span;
@@ -166,8 +173,8 @@ function drawDiagram() {
     const downstreamVolts = result.nodeVoltages[index + 1];
     if (parallel) {
       const entrance = `M ${start} ${middle} H ${a}`;
-      wiring.push(wire(entrance));
-      segments.push([mainTrack(entrance, volts)]);
+      wiring.push(cable('split-'+group[0].id,'Entrada del bloque '+(index+1),entrance));
+      segments.push([mainTrack(entrance, volts,'split-'+group[0].id)]);
     }
     const branches = group.map((resistor, row) => {
       const lane = row - (group.length - 1) / 2;
@@ -175,30 +182,41 @@ function drawDiagram() {
       const color = colorFor(resistor.id);
       const firstLeg = `M ${a} ${middle} V ${y} H ${x - 30}`;
       const lastLeg = `M ${x + 30} ${y} H ${b} V ${middle}`;
-      wiring.push(`<g style="color:${color}">${wire(firstLeg, 'load-wire')}${wire(lastLeg, 'load-wire')}</g>`);
+      wiring.push(`<g style="color:${color}">${cable('in-'+resistor.id,'Entrada de '+resistorName(resistor.id),firstLeg,color)}${cable('out-'+resistor.id,'Salida de '+resistorName(resistor.id),lastLeg,color)}</g>`);
       components.push(drawResistor(resistor, x, y));
       const path = `M ${a} ${middle} V ${y} H ${b} V ${middle}`;
       return {
-        path, color: parallel ? color : mainColor, current: resistor.current, power: resistor.power,
+        resistorId:resistor.id, path, color: parallel ? color : mainColor, current: resistor.current, power: resistor.power,
         volts, downstreamVolts, resistorX: x, junctionY: middle, badgeSpread: lane * 23,
       };
     });
     segments.push(branches);
     if (parallel) {
       const exit = `M ${b} ${middle} H ${end}`;
-      wiring.push(wire(exit));
-      segments.push([mainTrack(exit, downstreamVolts)]);
+      wiring.push(cable('merge-'+group[0].id,'Salida del bloque '+(index+1),exit));
+      segments.push([mainTrack(exit, downstreamVolts,'merge-'+group[0].id)]);
       dots.push(a, b);
     }
   });
   const returning = `M ${last} ${middle} H ${right} V ${bottom} H ${center + 22}`;
   if (closed) {
-    wiring.push(wire(returning));
-    segments.push([mainTrack(returning, result.nodeVoltages.at(-1))]);
+    wiring.push(cable('return','Retorno → fuente (−)',returning));
+    segments.push([mainTrack(returning, result.nodeVoltages.at(-1),'return')]);
   } else {
     const gap = (right + center + 22) / 2;
-    wiring.push(wire(`M ${last} ${middle} H ${right} V ${bottom} H ${gap + 12} l -20 -13 M ${gap - 12} ${bottom} H ${center + 22}`));
+    wiring.push(cable('return','Retorno abierto → fuente (−)',`M ${last} ${middle} H ${right} V ${bottom} H ${gap + 12} l -20 -13 M ${gap - 12} ${bottom} H ${center + 22}`));
   }
+  if(!cables.some(c=>c.key===cableKey))cableKey='';
+  const picker=get('cc-route');
+  picker.innerHTML='<option value="">Todos los cables</option>'+cables.map((c,i)=>'<option value="'+c.key+'">C'+(i+1)+' · '+c.label+'</option>').join('');
+  picker.value=cableKey;
+  function traceCable(){
+    cableKey=picker.value;
+    const focus=cables.find(c=>c.key===cableKey);
+    diagram.querySelectorAll('.cc-wire').forEach(g=>g.style.opacity=focus&&g.dataset.cable!==cableKey?'.19':'1');
+    get('cc-trace').innerHTML=focus?'<path d="'+focus.path+'" fill="none" stroke="#fff" stroke-width="7"/><path d="'+focus.path+'" fill="none" stroke="'+focus.color+'" stroke-width="4"/>':'';
+  }
+  picker.onchange=()=>{traceCable();paintFlow()};
   diagram.setAttribute('viewBox', `0 0 ${width} ${bottom + 44}`);
   diagram.style.setProperty('--diagram-min', blocks.length >= 4 ? '620px' : '440px');
   diagram.innerHTML = `
@@ -210,10 +228,12 @@ function drawDiagram() {
       <text class="source-sign" x="${center + 9}" y="${bottom + 6}" font-size="18" text-anchor="middle">−</text>
       <text class="source-label" x="${center}" y="${bottom - 32}" font-size="17" text-anchor="middle">${format(voltage)} V CC</text>
     </g>
+    <g id="cc-trace" pointer-events="none"></g>
     ${components.join('')}
     ${dots.map(x => `<circle class="junction" cx="${x}" cy="${middle}" r="4"/>`).join('')}
     <g id="flow-paths" visibility="hidden" aria-hidden="true"></g>
     <g id="flow-dots" pointer-events="none" aria-hidden="true"></g>`;
+  traceCable();
   prepareMotion(closed && voltage > 0 ? segments : []);
   highlight();
 }
@@ -247,7 +267,7 @@ function prepareMotion(segments) {
       return {
         path, dot: get('dot-' + id), badge: get('label-' + id), reading: get('reading-' + id), badgeWidth,
         label, downstreamLabel, resistorX: track.resistorX,
-        junctionY: track.junctionY, badgeSpread: track.badgeSpread, length: path.getTotalLength(), start,
+        cableId:track.cableId,resistorId:track.resistorId,junctionY: track.junctionY, badgeSpread: track.badgeSpread, length: path.getTotalLength(), start,
       };
     });
     const duration = Math.max(...movement.map(item => item.length)) / 130;
@@ -267,6 +287,9 @@ function paintFlow() {
     track.dot.style.display = active ? '' : 'none';
     if (active) {
       const point = track.path.getPointAtLength(portion * track.length);
+      const leg=track.resistorId===undefined?track.cableId:(point.x<track.resistorX?'in-':'out-')+track.resistorId;
+      track.dot.style.opacity=!cableKey||cableKey===leg?'1':'.18';
+      if(track.badge)track.badge.style.visibility=!cableKey||cableKey===leg?'visible':'hidden';
       track.dot.setAttribute('transform', `translate(${point.x},${point.y})`);
       if (track.badge) {
         const pastResistor = track.resistorX !== undefined && point.x >= track.resistorX;

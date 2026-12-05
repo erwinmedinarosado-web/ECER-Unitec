@@ -129,3 +129,5 @@ tr.selected { background: #233349; }
   .status { padding-inline: 7px; }
   .settings, .diagram-footer { padding-inline: 13px; }
 }
+
+.cc-route-label{display:inline-flex;align-items:center;gap:.4rem;flex-wrap:wrap}.cc-route-label select{max-width:100%;font:inherit}.cc-wire{transition:opacity .15s}
