@@ -1,6 +1,7 @@
 (()=>{
- const panel=document.getElementById('installation-panel');
  const button=document.getElementById('panel-screen');
+ const panel=button&&document.getElementById(button.getAttribute('aria-controls'));
+ if(!panel)return;
  let fallback=false;
  const outside=[];
  function update(){

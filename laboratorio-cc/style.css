@@ -47,6 +47,24 @@ select { width: 100%; padding-right: 30px; appearance: none; background-image: l
 .status::before, .current-key { content: ""; display: inline-block; width: 7px; height: 7px; background: currentColor; border-radius: 100%; margin-right: 7px; vertical-align: 2px; }
 .diagram-wrap { background-color: #0b1423; background-image: radial-gradient(#2a3a52 1px, transparent 1px); background-size: 18px 18px; border-block: 1px solid var(--line); overflow-x: auto; }
 #diagram { display: block; width: 100%; height: auto; min-width: var(--diagram-min, 440px); }
+.schematic.expanded-panel {
+  display: grid;
+  grid-template-rows: auto minmax(130px, 1fr) auto;
+  width: 100%;
+  height: 100%;
+  border: none;
+  border-radius: 0;
+  overflow: auto;
+}
+.schematic.viewport-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  height: 100vh;
+  height: 100dvh;
+}
+html.panel-open { overflow: hidden; }
+.schematic.expanded-panel #diagram { width: 100%; height: 100%; min-width: 0; }
 .wire { fill: none; stroke: #a7b7cb; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .load-wire { stroke: currentColor; stroke-width: 2.5; }
 .component { cursor: pointer; outline: none; }
