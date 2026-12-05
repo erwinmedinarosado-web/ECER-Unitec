@@ -147,7 +147,9 @@ function drawDiagram() {
   const wiring = [];
   const dots = [];
   const segments = [];
-  const mainTrack = (path, volts) => ({ path, color: mainColor, current: result.totalCurrent, volts });
+  const mainTrack = (path, volts) => ({
+    path, color: mainColor, current: result.totalCurrent, volts, power: result.totalPower,
+  });
   const first = left + 28;
   const last = right - 28;
   const feed = `M ${center - 22} ${bottom} H ${left} V ${middle} H ${first}`;
@@ -177,7 +179,7 @@ function drawDiagram() {
       components.push(drawResistor(resistor, x, y));
       const path = `M ${a} ${middle} V ${y} H ${b} V ${middle}`;
       return {
-        path, color: parallel ? color : mainColor, current: resistor.current,
+        path, color: parallel ? color : mainColor, current: resistor.current, power: resistor.power,
         volts, downstreamVolts, resistorX: x, junctionY: middle, badgeSpread: lane * 23,
       };
     });
@@ -226,10 +228,11 @@ function prepareMotion(segments) {
     const start = travelTime;
     const movement = segment.map(track => {
       const id = count++;
-      const label = `${format(track.current)} A · ${format(track.volts)} V`;
+      const readingAt = volts => `${format(track.current)} A · ${format(volts)} V · ${format(track.power)} W`;
+      const label = readingAt(track.volts);
       const downstreamLabel = track.resistorX === undefined
         ? label
-        : `${format(track.current)} A · ${format(track.downstreamVolts)} V`;
+        : readingAt(track.downstreamVolts);
       const badgeWidth = Math.max(label.length, downstreamLabel.length) * 8.5 + 14;
       pathGroup.insertAdjacentHTML('beforeend', `<path id="path-${id}" d="${track.path}"/>`);
       dotGroup.insertAdjacentHTML('beforeend', `<g id="dot-${id}" style="display:none;color:${track.color}">
