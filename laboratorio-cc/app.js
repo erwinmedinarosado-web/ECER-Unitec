@@ -147,12 +147,12 @@ function drawDiagram() {
   const wiring = [];
   const dots = [];
   const segments = [];
-  const mainTrack = path => ({ path, color: mainColor, current: result.totalCurrent });
+  const mainTrack = (path, volts) => ({ path, color: mainColor, current: result.totalCurrent, volts });
   const first = left + 28;
   const last = right - 28;
   const feed = `M ${center - 22} ${bottom} H ${left} V ${middle} H ${first}`;
   wiring.push(wire(feed));
-  segments.push([mainTrack(feed)]);
+  segments.push([mainTrack(feed, result.nodeVoltages[0])]);
   result.groups.forEach((group, index) => {
     const start = first + index * span;
     const end = index === blocks.length - 1 ? last : start + span;
@@ -160,10 +160,12 @@ function drawDiagram() {
     const parallel = group.length > 1;
     const a = parallel ? start + 15 : start;
     const b = parallel ? end - 15 : end;
+    const volts = result.nodeVoltages[index];
+    const downstreamVolts = result.nodeVoltages[index + 1];
     if (parallel) {
       const entrance = `M ${start} ${middle} H ${a}`;
       wiring.push(wire(entrance));
-      segments.push([mainTrack(entrance)]);
+      segments.push([mainTrack(entrance, volts)]);
     }
     const branches = group.map((resistor, row) => {
       const lane = row - (group.length - 1) / 2;
@@ -174,22 +176,23 @@ function drawDiagram() {
       wiring.push(`<g style="color:${color}">${wire(firstLeg, 'load-wire')}${wire(lastLeg, 'load-wire')}</g>`);
       components.push(drawResistor(resistor, x, y));
       const path = `M ${a} ${middle} V ${y} H ${b} V ${middle}`;
-      return parallel
-        ? { path, color, current: resistor.current, junctionY: middle, badgeSpread: lane * 23 }
-        : mainTrack(path);
+      return {
+        path, color: parallel ? color : mainColor, current: resistor.current,
+        volts, downstreamVolts, resistorX: x, junctionY: middle, badgeSpread: lane * 23,
+      };
     });
     segments.push(branches);
     if (parallel) {
       const exit = `M ${b} ${middle} H ${end}`;
       wiring.push(wire(exit));
-      segments.push([mainTrack(exit)]);
+      segments.push([mainTrack(exit, downstreamVolts)]);
       dots.push(a, b);
     }
   });
   const returning = `M ${last} ${middle} H ${right} V ${bottom} H ${center + 22}`;
   if (closed) {
     wiring.push(wire(returning));
-    segments.push([mainTrack(returning)]);
+    segments.push([mainTrack(returning, result.nodeVoltages.at(-1))]);
   } else {
     const gap = (right + center + 22) / 2;
     wiring.push(wire(`M ${last} ${middle} H ${right} V ${bottom} H ${gap + 12} l -20 -13 M ${gap - 12} ${bottom} H ${center + 22}`));
@@ -223,20 +226,24 @@ function prepareMotion(segments) {
     const start = travelTime;
     const movement = segment.map(track => {
       const id = count++;
-      const label = `${format(track.current)} A`;
-      const badgeWidth = label.length * 8.5 + 14;
+      const label = `${format(track.current)} A · ${format(track.volts)} V`;
+      const downstreamLabel = track.resistorX === undefined
+        ? label
+        : `${format(track.current)} A · ${format(track.downstreamVolts)} V`;
+      const badgeWidth = Math.max(label.length, downstreamLabel.length) * 8.5 + 14;
       pathGroup.insertAdjacentHTML('beforeend', `<path id="path-${id}" d="${track.path}"/>`);
       dotGroup.insertAdjacentHTML('beforeend', `<g id="dot-${id}" style="display:none;color:${track.color}">
         <circle r="8" fill="currentColor" filter="url(#current-glow)"/>
         <circle r="4" fill="currentColor" stroke="#f0fffe" stroke-width="1.2"/>
         ${showLabels ? `<g id="label-${id}" class="current-badge">
           <rect x="${-badgeWidth / 2}" y="-11" width="${badgeWidth}" height="22" rx="5"/>
-          <text class="current-label" y="5" text-anchor="middle">${label}</text>
+          <text id="reading-${id}" class="current-label" y="5" text-anchor="middle">${label}</text>
         </g>` : ''}
       </g>`);
       const path = get('path-' + id);
       return {
-        path, dot: get('dot-' + id), badge: get('label-' + id), badgeWidth,
+        path, dot: get('dot-' + id), badge: get('label-' + id), reading: get('reading-' + id), badgeWidth,
+        label, downstreamLabel, resistorX: track.resistorX,
         junctionY: track.junctionY, badgeSpread: track.badgeSpread, length: path.getTotalLength(), start,
       };
     });
@@ -259,6 +266,9 @@ function paintFlow() {
       const point = track.path.getPointAtLength(portion * track.length);
       track.dot.setAttribute('transform', `translate(${point.x},${point.y})`);
       if (track.badge) {
+        const pastResistor = track.resistorX !== undefined && point.x >= track.resistorX;
+        const label = pastResistor ? track.downstreamLabel : track.label;
+        if (track.reading.textContent !== label) track.reading.textContent = label;
         const spacing = track.badgeSpread
           ? track.badgeSpread * Math.max(0, 1 - Math.abs(point.y - track.junctionY) / 52)
           : 0;
@@ -297,7 +307,7 @@ function highlight() {
 function refresh() {
   result = solve(voltage, blocks, closed);
   const loadCount = blocks.flat().length;
-  get('diagram-description').textContent = `${loadCount} ${loadCount === 1 ? 'resistor' : 'resistors'} · ${closed ? 'Circuito cerrado' : 'Circuito abierto'}`;
+  get('diagram-description').textContent = `${loadCount} ${loadCount === 1 ? 'resistor' : 'resistores'} · ${closed ? 'Circuito cerrado' : 'Circuito abierto'}`;
   const status = get('status');
   status.textContent = !closed ? 'Sin corriente' : voltage > 0 ? 'Energizado' : 'Fuente a 0 V';
   status.classList.toggle('on', closed && voltage > 0);

@@ -12,6 +12,12 @@ export function solve(voltage, blocks, closed) {
   );
   const loadResistance = equivalents.reduce((sum, ohms) => sum + ohms, 0);
   const totalCurrent = closed ? voltage / loadResistance : 0;
+  const nodeVoltages = [voltage];
+  let downstreamResistance = 0;
+  for (let index = blocks.length; index > 0; index--) {
+    nodeVoltages[index] = closed ? totalCurrent * downstreamResistance : voltage;
+    downstreamResistance += equivalents[index - 1];
+  }
   const groups = blocks.map((block, index) => {
     const drop = totalCurrent * equivalents[index];
     return block.map(resistor => {
@@ -19,5 +25,5 @@ export function solve(voltage, blocks, closed) {
       return { ...resistor, drop, current, power: drop * current };
     });
   });
-  return { equivalents, loadResistance, totalCurrent, totalPower: voltage * totalCurrent, groups };
+  return { equivalents, loadResistance, totalCurrent, totalPower: voltage * totalCurrent, groups, nodeVoltages };
 }
