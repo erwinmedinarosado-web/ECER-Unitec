@@ -31,3 +31,14 @@ html.panel-open{overflow:hidden}
 #open-panel-screen{background:#243c4a;color:white;border-color:#243c4a}
 @media(max-width:650px){.hero:has(.panel-actions){flex-wrap:wrap}.panel-actions{width:100%}.expanded-panel .installation-controls{padding:.35rem .5rem;gap:.3rem .6rem}.expanded-panel .flow-note{display:none}}
 @media(max-height:550px) and (orientation:landscape){.expanded-panel .bar,.expanded-panel .bottom{padding:.2rem .6rem}.expanded-panel .installation-controls{padding:.25rem .6rem;gap:.5rem}.expanded-panel .flow-note{display:none}}
+
+.wire-sections{padding:.5rem 1rem;background:#eef3f5;color:#243540;border-bottom:1px solid #cbd3d6}
+.wire-sections summary{cursor:pointer;width:fit-content;min-height:36px;font-weight:700}
+.wire-sections p{margin:.35rem 0;font-size:.85rem}
+.section-start{display:flex;align-items:center;gap:.45rem;min-height:36px}
+.section-options{display:flex;flex-wrap:wrap;gap:.35rem;max-height:130px;overflow:auto}
+.section-options button{min-height:40px}
+.section-gap{fill:none;stroke:#cbd9e4;stroke-width:3;stroke-dasharray:5 6;pointer-events:none}
+.section-target{fill:none;stroke:transparent;stroke-width:16;pointer-events:stroke;cursor:pointer}
+.section-target:hover{stroke:#a4d5ef58}
+.expanded-panel .wire-sections[open]{max-height:35dvh;overflow:auto}
