@@ -25,3 +25,9 @@ html.panel-open{overflow:hidden}
 .route-picker select{max-width:min(18rem,100%)}.wire-trace{animation:wire-trace 1.2s linear infinite}@keyframes wire-trace{to{stroke-dashoffset:-36}}@media(prefers-reduced-motion:reduce){.wire-trace{animation:none}}
 
 .flow-note{margin:0;padding:.4rem 1rem;background:#eef3f5;color:#354c59;font-size:.85rem}.installation-controls #flow-pause{align-self:end}
+
+.panel-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
+#open-panel-screen,#panel-screen{min-height:44px;font-weight:650}
+#open-panel-screen{background:#243c4a;color:white;border-color:#243c4a}
+@media(max-width:650px){.hero:has(.panel-actions){flex-wrap:wrap}.panel-actions{width:100%}.expanded-panel .installation-controls{padding:.35rem .5rem;gap:.3rem .6rem}.expanded-panel .flow-note{display:none}}
+@media(max-height:550px) and (orientation:landscape){.expanded-panel .bar,.expanded-panel .bottom{padding:.2rem .6rem}.expanded-panel .installation-controls{padding:.25rem .6rem;gap:.5rem}.expanded-panel .flow-note{display:none}}
