@@ -29,7 +29,7 @@
  button.addEventListener('click',async()=>{
   if(fallback){viewport(false);return}
   if(document.fullscreenElement===panel){await document.exitFullscreen();return}
-  if(panel.requestFullscreen&&document.fullscreenEnabled!==false){
+  if(!button.hasAttribute('data-viewport-only')&&panel.requestFullscreen&&document.fullscreenEnabled!==false){
    try{await panel.requestFullscreen();update();return}catch{/* Use the viewport when native fullscreen is unavailable. */}
   }
   viewport(true);
