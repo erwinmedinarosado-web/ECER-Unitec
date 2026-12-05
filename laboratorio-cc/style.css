@@ -55,8 +55,9 @@ select { width: 100%; padding-right: 30px; appearance: none; background-image: l
 .component text, .source-label, .source-sign, .current-label { fill: currentColor; }
 .component text, .source-label { font-weight: 700; }
 .junction { fill: #eff6ff; }
-.current-label, .component text, .source-label { paint-order: stroke; stroke: #0b1423; stroke-width: 5px; stroke-linejoin: round; }
-.current-label { font-family: ui-monospace, monospace; font-weight: 700; }
+.component text, .source-label { paint-order: stroke; stroke: #0b1423; stroke-width: 5px; stroke-linejoin: round; }
+.current-badge rect { fill: #0b1423; stroke: currentColor; }
+.current-label { font: 700 14px ui-monospace, monospace; }
 .diagram-footer { padding: 12px 19px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: .875rem; }
 .current-key { color: var(--accent); box-shadow: 0 0 10px var(--accent); }
 .actions, .add-buttons { display: flex; gap: 8px; flex-wrap: wrap; }

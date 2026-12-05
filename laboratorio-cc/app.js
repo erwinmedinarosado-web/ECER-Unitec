@@ -146,14 +146,13 @@ function drawDiagram() {
   const components = [];
   const wiring = [];
   const dots = [];
-  const labels = [];
   const segments = [];
-  const track = (path, color = mainColor) => ({ path, color });
+  const mainTrack = path => ({ path, color: mainColor, current: result.totalCurrent });
   const first = left + 28;
   const last = right - 28;
   const feed = `M ${center - 22} ${bottom} H ${left} V ${middle} H ${first}`;
   wiring.push(wire(feed));
-  segments.push([track(feed)]);
+  segments.push([mainTrack(feed)]);
   result.groups.forEach((group, index) => {
     const start = first + index * span;
     const end = index === blocks.length - 1 ? last : start + span;
@@ -161,34 +160,39 @@ function drawDiagram() {
     const parallel = group.length > 1;
     const a = parallel ? start + 15 : start;
     const b = parallel ? end - 15 : end;
+    if (parallel) {
+      const entrance = `M ${start} ${middle} H ${a}`;
+      wiring.push(wire(entrance));
+      segments.push([mainTrack(entrance)]);
+    }
     const branches = group.map((resistor, row) => {
-      const y = middle + (row - (group.length - 1) / 2) * 68;
+      const lane = row - (group.length - 1) / 2;
+      const y = middle + lane * 68;
       const color = colorFor(resistor.id);
       const firstLeg = `M ${a} ${middle} V ${y} H ${x - 30}`;
       const lastLeg = `M ${x + 30} ${y} H ${b} V ${middle}`;
       wiring.push(`<g style="color:${color}">${wire(firstLeg, 'load-wire')}${wire(lastLeg, 'load-wire')}</g>`);
       components.push(drawResistor(resistor, x, y));
-      if (showLabels && closed && voltage > 0 && parallel) {
-        labels.push(`<text class="current-label" style="color:${color}" x="${x}" y="${y + 26}" text-anchor="middle" font-size="14">${format(resistor.current)} A</text>`);
-      }
-      return track(`M ${start} ${middle} H ${a} V ${y} H ${b} V ${middle} H ${end}`, color);
+      const path = `M ${a} ${middle} V ${y} H ${b} V ${middle}`;
+      return parallel
+        ? { path, color, current: resistor.current, junctionY: middle, badgeSpread: lane * 23 }
+        : mainTrack(path);
     });
     segments.push(branches);
     if (parallel) {
-      wiring.push(wire(`M ${start} ${middle} H ${a} M ${b} ${middle} H ${end}`));
+      const exit = `M ${b} ${middle} H ${end}`;
+      wiring.push(wire(exit));
+      segments.push([mainTrack(exit)]);
       dots.push(a, b);
     }
   });
   const returning = `M ${last} ${middle} H ${right} V ${bottom} H ${center + 22}`;
   if (closed) {
     wiring.push(wire(returning));
-    segments.push([track(returning)]);
+    segments.push([mainTrack(returning)]);
   } else {
     const gap = (right + center + 22) / 2;
     wiring.push(wire(`M ${last} ${middle} H ${right} V ${bottom} H ${gap + 12} l -20 -13 M ${gap - 12} ${bottom} H ${center + 22}`));
-  }
-  if (showLabels && closed && voltage > 0) {
-    labels.push(`<text class="current-label" style="color:${mainColor}" x="${left + 13}" y="${bottom - 12}" font-size="15">I = ${format(result.totalCurrent)} A</text>`);
   }
   diagram.setAttribute('viewBox', `0 0 ${width} ${bottom + 44}`);
   diagram.style.setProperty('--diagram-min', blocks.length >= 4 ? '620px' : '440px');
@@ -203,7 +207,6 @@ function drawDiagram() {
     </g>
     ${components.join('')}
     ${dots.map(x => `<circle class="junction" cx="${x}" cy="${middle}" r="4"/>`).join('')}
-    <g aria-hidden="true">${labels.join('')}</g>
     <g id="flow-paths" visibility="hidden" aria-hidden="true"></g>
     <g id="flow-dots" pointer-events="none" aria-hidden="true"></g>`;
   prepareMotion(closed && voltage > 0 ? segments : []);
@@ -220,10 +223,22 @@ function prepareMotion(segments) {
     const start = travelTime;
     const movement = segment.map(track => {
       const id = count++;
+      const label = `${format(track.current)} A`;
+      const badgeWidth = label.length * 8.5 + 14;
       pathGroup.insertAdjacentHTML('beforeend', `<path id="path-${id}" d="${track.path}"/>`);
-      dotGroup.insertAdjacentHTML('beforeend', `<g id="dot-${id}" style="display:none"><circle r="8" fill="${track.color}" filter="url(#current-glow)"/><circle r="4" fill="${track.color}" stroke="#f0fffe" stroke-width="1.2"/></g>`);
+      dotGroup.insertAdjacentHTML('beforeend', `<g id="dot-${id}" style="display:none;color:${track.color}">
+        <circle r="8" fill="currentColor" filter="url(#current-glow)"/>
+        <circle r="4" fill="currentColor" stroke="#f0fffe" stroke-width="1.2"/>
+        ${showLabels ? `<g id="label-${id}" class="current-badge">
+          <rect x="${-badgeWidth / 2}" y="-11" width="${badgeWidth}" height="22" rx="5"/>
+          <text class="current-label" y="5" text-anchor="middle">${label}</text>
+        </g>` : ''}
+      </g>`);
       const path = get('path-' + id);
-      return { path, dot: get('dot-' + id), length: path.getTotalLength(), start };
+      return {
+        path, dot: get('dot-' + id), badge: get('label-' + id), badgeWidth,
+        junctionY: track.junctionY, badgeSpread: track.badgeSpread, length: path.getTotalLength(), start,
+      };
     });
     const duration = Math.max(...movement.map(item => item.length)) / 130;
     tracks.push(...movement.map(item => ({ ...item, duration })));
@@ -243,6 +258,14 @@ function paintFlow() {
     if (active) {
       const point = track.path.getPointAtLength(portion * track.length);
       track.dot.setAttribute('transform', `translate(${point.x},${point.y})`);
+      if (track.badge) {
+        const spacing = track.badgeSpread
+          ? track.badgeSpread * Math.max(0, 1 - Math.abs(point.y - track.junctionY) / 52)
+          : 0;
+        const minX = track.badgeWidth / 2 + 4;
+        const x = Math.max(minX, Math.min(diagram.viewBox.baseVal.width - minX, point.x));
+        track.badge.setAttribute('transform', `translate(${x - point.x},${24 + spacing})`);
+      }
     }
   }
 }
