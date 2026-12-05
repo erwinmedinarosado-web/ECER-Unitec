@@ -133,6 +133,10 @@ const pos={};
 // The lower panel entry crosses the gap at the upper left side of box W.
 const lowerEntryY=boxes.get('W').y+39;
 let tracedWire=null;
+let labView=true,flowPaused=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+$('panel-view').onchange=()=>{labView=$('panel-view').value==='lab';render()};
+$('flow-pause').onclick=()=>{flowPaused=!flowPaused;render()};
+const meterNumber=value=>value===null?'—':Number(value.toFixed(3)).toLocaleString('es-PR',{maximumFractionDigits:3});
 $('wire-route').onchange=()=>{tracedWire=wires[Number($('wire-route').value)]||null;render()};
 function conductorRoute(a,b,index){
  const start=ownerOf(a),finish=ownerOf(b);
@@ -406,14 +410,38 @@ function render(){
  if(selected<0)tracedWire=null;
  routePicker.innerHTML='<option value="-1">Todos los cables</option>'+wires.map(([a,b],i)=>'<option value="'+i+'">C'+(i+1)+' · '+a+' → '+b+'</option>').join('');
  routePicker.value=String(selected);routePicker.disabled=!wires.length;
- let topWire='';
+ $('flow-note').hidden=!labView;
+ $('flow-pause').hidden=!labView;
+ $('flow-pause').textContent=flowPaused?'Reanudar animación':'Pausar animación';
+ $('flow-pause').setAttribute('aria-pressed',String(flowPaused));
+ const meters=live&&labView?result.wireMeasurements():[];
+ let markers='',topWire='';
  let paths=wires.map(([a,b,color],j)=>{let col=wireColors[color]?.[1]||([a,b].some(t=>t.endsWith('.T'))?'#a5d67f':[a,b].some(t=>t.endsWith('.N'))?'#d2dae0':palette[j%palette.length]);
  let path=conductorRoute(a,b,j).map(([x,y],i)=>(i?'L':'M')+x+' '+y).join(' ');
  const active=j===selected;
- const line='<g pointer-events="none" opacity="'+(selected<0||active?1:.16)+'"><title>C'+(j+1)+' · '+name(a)+' → '+name(b)+'</title><path d="'+path+'" fill="none" stroke="'+(active?'#fff':'#768491')+'" stroke-width="'+(active?6:3.6)+'"/><path d="'+path+'" fill="none" stroke="'+col+'" stroke-width="'+(active?4:2.2)+'" stroke-linejoin="round"/>'+(active?'<path class="wire-trace" d="'+path+'" fill="none" stroke="'+(color==='blanco'?'#263844':'#fff')+'" stroke-width="1.6" stroke-dasharray="5 13"/>':'')+'</g>';
+ if(labView&&(active||selected<0&&meters[j]?.amps>0.000001)){
+  const reading=meters[j]||{amps:0,voltage:0,watts:0};
+  const label='C'+(j+1)+' · '+meterNumber(reading.amps)+' A · '+meterNumber(reading.voltage)+' V · '+meterNumber(reading.watts)+' W';
+  const pts=conductorRoute(a,b,j);
+  let lengths=pts.slice(1).map(([x,y],i)=>Math.hypot(x-pts[i][0],y-pts[i][1]));
+  let length=lengths.reduce((sum,n)=>sum+n,0);
+  const travel=live&&reading.amps>0.000001&&!flowPaused&&length>0;
+  let loc=pts[0],distance=length*(.3+.1*(j%5));
+  for(let i=0;i<lengths.length;i++){
+   if(distance<=lengths[i]&&lengths[i]){let t=distance/lengths[i];loc=pts[i].map((n,k)=>n+(pts[i+1][k]-n)*t);break}
+   distance-=lengths[i];
+  }
+  const width=label.length*6.5+12,offset=(j%2?-1:1)*(16+12*(j%3));
+  const badgeX=ownerOf(a)==='P'||ownerOf(b)==='P'?Math.max(-width/2,-100): -width/2;
+  markers+='<g pointer-events="none" '+(travel?'':'transform="translate('+loc.join(' ')+')"')+'><title>'+label+'</title>'+
+   (travel?'<animateMotion path="'+path+'" dur="'+Math.max(3,Math.min(14,length/55))+'s" begin="-'+(j%7)+'s" repeatCount="indefinite" calcMode="linear" keyPoints="0;1;0" keyTimes="0;0.5;1"/>':'')+
+   '<circle r="4.5" fill="'+col+'" stroke="white" stroke-width="1.8"/>'+
+   rect(badgeX,offset-9,width,18,'#152532','#94aeb7',4)+txt(badgeX+width/2,offset+4,label,11,'#fff','middle',600)+'</g>';
+ }
+ const line='<g pointer-events="none" opacity="'+(selected<0||active?1:.16)+'"><title>C'+(j+1)+' · '+name(a)+' → '+name(b)+'</title><path d="'+path+'" fill="none" stroke="'+(active?'#fff':'#768491')+'" stroke-width="'+(active?6:3.6)+'"/><path d="'+path+'" fill="none" stroke="'+col+'" stroke-width="'+(active?4:2.2)+'" stroke-linejoin="round"/>'+(active&&!labView?'<path class="wire-trace" d="'+path+'" fill="none" stroke="'+(color==='blanco'?'#263844':'#fff')+'" stroke-width="1.6" stroke-dasharray="5 13"/>':'')+'</g>';
  if(active){topWire=line;return ''}
  return line}).join('');
- svg.innerHTML=base+paths+topWire+controls+pins;
+ svg.innerHTML=base+paths+topWire+markers+controls+pins;
  $('power').textContent=live?'Desenergizar':'Energizar tablero';$('powerState').textContent=live?'ACTIVA':'APAGADA';$('powerState').style.background=live?'#c8ef9d':'#edf0eb';
  $('wire').className=mode==='wire'?'selected':'';$('meter').className=mode==='meter'?'selected':'';
  $('first').value=pick||'';$('connect').textContent=mode==='wire'?'Instalar conductor':'Medir tensión/voltaje';$('connect').disabled=mode==='wire'&&live;

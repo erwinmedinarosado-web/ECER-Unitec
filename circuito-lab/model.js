@@ -40,11 +40,12 @@ function terminals(){return [...Object.keys(sources),'P.T',...deviceList.map(d=>
 function solve(wires,switches,junctions=[],lamps={}){
  const parent=new Map(terminals().concat(junctions).map(k=>[k,k]));
  function root(k){while(parent.get(k)!==k){parent.set(k,parent.get(parent.get(k)));k=parent.get(k)}return k}
- function join(a,b){parent.set(root(a),root(b))}
+ const contacts=wires.map(([a,b])=>[a,b]);
+ function join(a,b,internal=true){if(internal)contacts.push([a,b]);parent.set(root(a),root(b))}
  for(const d of deviceList.filter(d=>!d.empty&&d.pins.includes('H2'))){
   join(d.id+'.H',d.id+'.H2');join(d.id+'.N',d.id+'.N2');
  }
- for(const [a,b] of wires)join(a,b);
+ for(const [a,b] of wires)join(a,b,false);
  for(const d of deviceList.filter(d=>!d.empty&&outletSpecs[d.model]?.gfci&&!d.trip)){
   join(d.id+'.H',d.id+'.HS');join(d.id+'.N',d.id+'.NS');
  }
@@ -99,7 +100,37 @@ function solve(wires,switches,junctions=[],lamps={}){
  if(v!==null&&v>1){if(t!==earth)warnings.push(d.id+' · Falta continuidad entre T y la tierra del panel.');const electronic=d.type==='lamp'&&lamps[d.id]?.type&&!['inc','halogen'].includes(lamps[d.id].type);
  if(d.type!=='240'&&v>(electronic?132:121))warnings.push(d.id+(electronic?' · Tensión/voltaje fuera del rango modelado (132 V máximo).':' supera su valor nominal de 120 V.'));if(d.type==='outlet'&&fixed.get(active[1])!==0)warnings.push(d.id+' · El borne N no está al potencial del neutro; revisa la polaridad.');if(d.type==='240'&&Math.abs(v-240)>1)warnings.push(d.id+' requiere 240 V.');}
  }}
- return {readings,read,faults:[...new Set(faults)],warnings};
+ // A wire's current is fixed by Kirchhoff's law when removing it splits its ideal node.
+ // Parallel ideal paths have no specified resistances for a unique current division.
+ function wireMeasurements(){
+  const graph=new Map(),loadCurrent=new Map();
+  function edge(a,b,index){if(!graph.has(a))graph.set(a,[]);graph.get(a).push([b,index])}
+  contacts.forEach(([a,b],index)=>{edge(a,b,index);edge(b,a,index)});
+  for(const d of deviceList.filter(d=>!d.empty&&d.type==='lamp')){
+   const h=d.id+'.H',n=d.id+'.N',vh=volts.get(root(h)),vn=volts.get(root(n));
+   if(vh===undefined||vn===undefined)continue;
+   const amps=(vh-vn)*(lamps[d.id]?.watts??60)/14400;
+   loadCurrent.set(h,amps);loadCurrent.set(n,-amps);
+  }
+  function side(start,skip){
+   const visited=new Set([start]),queue=[start];let current=0,source=false;
+   for(const pin of queue){
+    current+=loadCurrent.get(pin)||0;source||=Object.hasOwn(sources,pin);
+    for(const [to,id] of graph.get(pin)||[])if(id!==skip&&!visited.has(to)){visited.add(to);queue.push(to)}
+   }
+   return {visited,current,source};
+  }
+  return wires.map(([a,b],i)=>{
+   const voltage=read(a,'P.N'),left=side(a,i);
+   let amps=null;
+   if(!left.visited.has(b)){
+    const isolated=left.source?side(b,i):left;
+    if(!isolated.source)amps=Math.abs(isolated.current);
+   }
+   return {amps,voltage,watts:amps===null||voltage===null?null:amps*voltage};
+  });
+ }
+ return {readings,read,wireMeasurements,faults:[...new Set(faults)],warnings};
 }
 const modelExamples={
  blank:[],

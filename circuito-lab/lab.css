@@ -23,3 +23,5 @@ html.panel-open{overflow:hidden}
 @media(max-width:650px){.expanded-panel .scroller svg{min-width:730px;height:auto}.board .bar>span{display:none}}
 
 .route-picker select{max-width:min(18rem,100%)}.wire-trace{animation:wire-trace 1.2s linear infinite}@keyframes wire-trace{to{stroke-dashoffset:-36}}@media(prefers-reduced-motion:reduce){.wire-trace{animation:none}}
+
+.flow-note{margin:0;padding:.4rem 1rem;background:#eef3f5;color:#354c59;font-size:.85rem}.installation-controls #flow-pause{align-self:end}
