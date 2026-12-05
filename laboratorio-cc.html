@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="es-PR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0c1320">
+  <meta name="description" content="Construye y prueba circuitos resistivos de corriente continua con animación.">
+  <title>Laboratorio de circuitos CC · Academia Eléctrica</title>
+  <link rel="stylesheet" href="accesibilidad.css">
+  <link rel="stylesheet" href="interfaz-simple.css">
+  <link rel="stylesheet" href="laboratorio-cc/style.css">
+</head>
+<body>
+  <a class="skip-link" href="#contenido-principal">Saltar al contenido</a>
+  <header class="site-header"><a class="brand" href="index.html" aria-label="Academia Eléctrica, inicio"><span class="brand-symbol" aria-hidden="true">E</span><span class="brand-copy"><strong>Academia Eléctrica</strong><small>Ayudante de perito · Puerto Rico</small></span></a><nav class="site-nav" aria-label="Navegación principal"><a href="index.html">Simulador de examen de ayudante de perito</a><a href="circuitos.html">Simulador de circuitos</a><a href="laboratorio-cc.html" aria-current="page">Laboratorio de circuitos CC</a><a href="index.html#estudio">Mi estudio</a><a href="repaso.html">Repaso</a><a href="practica.html">Hojas de práctica</a><a href="examenes.html">Fechas de exámenes</a><a href="originales.html">Originales</a><details class="resources-nav"><summary>Recursos</summary><div class="resources-menu"><a href="terminologia.html">Glosario técnico</a><a href="revision-profesional.html">Revisión profesional</a><a href="pruebas-usuarios.html">Pruebas con estudiantes</a><a href="index.html#recursos">Reportes y calidad del material</a></div></details></nav></header>
+  <main class="shell" id="contenido-principal" tabindex="-1">
+    <div class="intro">
+      <div><h1>Laboratorio de circuitos CC</h1><p>Construye circuitos de corriente continua, observa cómo se reparte la corriente y comprueba los cálculos.</p></div>
+      <label class="preset-label" for="preset">Configuración inicial
+        <select id="preset">
+          <option value="mixed">Serie-paralelo</option>
+          <option value="series">Serie</option>
+          <option value="parallel">Paralelo</option>
+          <option value="divider">Divisor de tensión/voltaje</option>
+          <option value="custom">Circuito personalizado</option>
+        </select>
+      </label>
+    </div>
+    <div class="workbench">
+      <section class="card schematic" aria-labelledby="schematic-heading">
+        <div class="panel-header">
+          <div><h2 id="schematic-heading">Diagrama del circuito</h2><p id="diagram-description"></p></div>
+          <span class="status" id="status" role="status"></span>
+        </div>
+        <div class="diagram-wrap" id="diagram-wrap"><svg id="diagram" role="group" aria-label="Esquema eléctrico interactivo"></svg></div>
+        <div class="diagram-footer">
+          <span><i class="current-key"></i> Corriente convencional</span>
+          <div class="actions">
+            <button id="labels" aria-pressed="true">Etiquetas de corriente</button>
+            <button id="animate" aria-pressed="true">Pausar animación</button>
+          </div>
+        </div>
+      </section>
+      <section class="card controls" aria-labelledby="editor-heading">
+        <div class="panel-header"><div><h2 id="editor-heading">Configuración del circuito</h2><p>Cambia los valores para probar el circuito.</p></div></div>
+        <div class="settings">
+          <div class="source-row">
+            <label for="voltage">Fuente de CC</label>
+            <div class="unit-input"><input id="voltage" type="number" min="0" max="1000" step="any" inputmode="decimal"><span>V</span></div>
+          </div>
+          <button class="power" id="power">Abrir circuito</button>
+          <div class="separator"></div>
+          <div class="resistance-header"><h3>Resistores</h3><button id="reset" class="text-button">Restablecer</button></div>
+          <div id="resistors"></div>
+          <div class="add-buttons">
+            <button id="add-series">+ Resistor en serie</button>
+            <button id="add-parallel">+ Grupo en paralelo</button>
+          </div>
+        </div>
+      </section>
+      <section class="card calculations" aria-labelledby="calc-heading">
+        <div class="panel-header"><div><h2 id="calc-heading">Cálculos paso a paso</h2><p>Calcula la resistencia equivalente, la corriente y la tensión/voltaje.</p></div></div>
+        <ol id="steps"></ol>
+      </section>
+      <section class="card readings" aria-labelledby="readings-heading">
+        <div class="panel-header"><div><h2 id="readings-heading">Mediciones</h2><p>Selecciona un resistor en el diagrama para resaltar su lectura.</p></div></div>
+        <div class="metrics" id="metrics"></div>
+        <div class="table-wrap">
+          <table><caption class="sr-only">Lecturas simuladas por resistor</caption>
+          <thead><tr><th scope="col">Carga</th><th scope="col">Tensión/voltaje</th><th scope="col">Corriente</th><th scope="col">Potencia</th></tr></thead>
+          <tbody id="measurements"></tbody></table>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script type="module" src="laboratorio-cc/app.js"></script>
+</body>
+</html>
