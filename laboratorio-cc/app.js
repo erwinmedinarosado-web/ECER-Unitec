@@ -1,4 +1,5 @@
 import { presets, solve, solveElectronics } from './engine.mjs?v=componentes';
+import { captureAC, captureDC, readProbes, waveformStats, settlingCycles } from './scope.mjs?v=osciloscopio';
 
 const get = id => document.getElementById(id);
 const palette = ['#5eead4', '#93c5fd', '#fda4af', '#fcd56c', '#c4b5fd', '#7dd3fc', '#bef264'];
@@ -28,6 +29,10 @@ let voltage, blocks, closed, nextId, selected, result;
 let changes = false;
 let storedVoltages = new Map();
 let elapsed = 0;
+let sourceMode = 'dc';
+let frequency = 60;
+let acCapture;
+const isAC = () => sourceMode === 'ac';
 const hasElectronics = () => blocks.some(block => block.some(part => part.kind));
 const hasCapacitor = () => blocks.some(block => block.some(part => part.kind === 'capacitor'));
 let paused = motionPreference.matches;
@@ -94,8 +99,8 @@ function renderEditor() {
 function renderReadings() {
   const metrics = [
     ...(hasElectronics() ? [] : [['Resistencia equivalente', result.loadResistance, 'Ω']]),
-    ['Corriente total', result.totalCurrent, 'A'],
-    ['Potencia total', result.totalPower, 'W'],
+    [isAC() ? 'Corriente eficaz' : 'Corriente total', result.totalCurrent, isAC() ? 'A RMS' : 'A'],
+    [isAC() ? 'Potencia media' : 'Potencia total', result.totalPower, 'W'],
   ];
   get('metrics').innerHTML = metrics.map(([label, value, unit]) =>
     `<div class="metric"><span>${label}</span><strong>${format(value)} ${unit}</strong></div>`
@@ -110,13 +115,19 @@ function renderReadings() {
 
 function renderSteps() {
   const steps = [];
-  if (hasElectronics()) {
+  if (isAC()) {
+    steps.push(['Fuente senoidal', `V(t) = √2 × ${format(voltage)} V × sen(2π × ${format(frequency)} Hz × t)`]);
+    steps.push(['Tensión/voltaje y corriente eficaces', 'Las mediciones RMS se calculan sobre el último ciclo simulado. Usa el osciloscopio para ver la forma de onda con su signo.']);
+    steps.push(['Potencia media', 'P es el promedio de V(t) × I(t). La corriente puede cambiar de sentido según el componente y el instante.']);
+  } else if (hasElectronics()) {
     steps.push(['Leyes de Kirchhoff', 'Los elementos en paralelo comparten tensión/voltaje. La suma de sus corrientes da la corriente del bloque.']);
     if (hasCapacitor()) steps.push(['Capacitor', 'I = C × ΔV/Δt. Usa Avanzar para cargar o descargar el capacitor y medir su respuesta.']);
     const kinds = blocks.flat().map(part => part.kind);
     if (kinds.includes('diode') || kinds.includes('led')) steps.push(['Diodo y LED', 'El modelo usa el umbral configurado y 1 Ω en conducción. Al invertir el componente, cambia el sentido en que conduce.']);
     if (kinds.includes('lamp')) steps.push(['Lámpara', 'La lámpara se aproxima como una resistencia fija.']);
     steps.push(['Potencia de cada componente', 'P = V × I. Un capacitor puede absorber potencia al cargar y entregarla al descargar.']);
+  }
+  if (isAC() || hasElectronics()) {
     get('steps').innerHTML = steps.map(([title, expression]) => `<li><div><strong>${title}</strong><code>${expression}</code></div></li>`).join('');
     return;
   }
@@ -205,11 +216,12 @@ function drawDiagram() {
   const mainTrack = (path, volts, cableId) => ({
     cableId,
     path, color: mainColor, current: result.totalCurrent, volts, power: result.totalPower,
+    forward: result.forward, reverse: result.reverse,
   });
   const first = left + 28;
   const last = right - 28;
   const feed = `M ${center - 22} ${bottom} H ${left} V ${middle} H ${first}`;
-  wiring.push(cable('feed','Fuente (+) → primer bloque',feed));
+  wiring.push(cable('feed',isAC() ? 'Fuente (A) → primer bloque' : 'Fuente (+) → primer bloque',feed));
   segments.push([mainTrack(feed, result.nodeVoltages[0],'feed')]);
   result.groups.forEach((group, index) => {
     const start = first + index * span;
@@ -237,6 +249,7 @@ function drawDiagram() {
       return {
         resistorId:resistor.id, path, color: parallel ? color : mainColor, current: resistor.current, power: resistor.power,
         volts, downstreamVolts, resistorX: x, junctionY: middle, badgeSpread: lane * 23,
+        forward: resistor.forward, reverse: resistor.reverse,
       };
     });
     segments.push(branches);
@@ -249,11 +262,11 @@ function drawDiagram() {
   });
   const returning = `M ${last} ${middle} H ${right} V ${bottom} H ${center + 22}`;
   if (closed) {
-    wiring.push(cable('return','Retorno → fuente (−)',returning));
+    wiring.push(cable('return',isAC() ? 'Retorno → fuente (B)' : 'Retorno → fuente (−)',returning));
     segments.push([mainTrack(returning, result.nodeVoltages.at(-1),'return')]);
   } else {
     const gap = (right + center + 22) / 2;
-    wiring.push(cable('return','Retorno abierto → fuente (−)',`M ${last} ${middle} H ${right} V ${bottom} H ${gap + 12} l -20 -13 M ${gap - 12} ${bottom} H ${center + 22}`));
+    wiring.push(cable('return',isAC() ? 'Retorno abierto → fuente (B)' : 'Retorno abierto → fuente (−)',`M ${last} ${middle} H ${right} V ${bottom} H ${gap + 12} l -20 -13 M ${gap - 12} ${bottom} H ${center + 22}`));
   }
   if(!cables.some(c=>c.key===cableKey))cableKey='';
   const picker=get('cc-route');
@@ -273,9 +286,9 @@ function drawDiagram() {
     ${wiring.join('')}
     <g style="color:${mainColor}">
       <circle cx="${center}" cy="${bottom}" r="22" fill="#112737" stroke="currentColor" stroke-width="2"/>
-      <text class="source-sign" x="${center - 9}" y="${bottom + 6}" font-size="18" text-anchor="middle">+</text>
-      <text class="source-sign" x="${center + 9}" y="${bottom + 6}" font-size="18" text-anchor="middle">−</text>
-      <text class="source-label" x="${center}" y="${bottom - 32}" font-size="17" text-anchor="middle">${format(voltage)} V CC</text>
+      ${isAC() ? `<text class="source-sign" x="${center}" y="${bottom + 6}" font-size="22" text-anchor="middle">∿</text>` : `<text class="source-sign" x="${center - 9}" y="${bottom + 6}" font-size="18" text-anchor="middle">+</text>
+      <text class="source-sign" x="${center + 9}" y="${bottom + 6}" font-size="18" text-anchor="middle">−</text>`}
+      <text class="source-label" x="${center}" y="${bottom - 32}" font-size="17" text-anchor="middle">${format(voltage)} V ${isAC() ? `RMS · ${format(frequency)} Hz` : 'CC'}</text>
     </g>
     <g id="cc-trace" pointer-events="none"></g>
     ${components.join('')}
@@ -318,6 +331,7 @@ function prepareMotion(segments) {
       return {
         path, dot: get('dot-' + id), badge: get('label-' + id), reading: get('reading-' + id), badgeWidth,
         label, downstreamLabel, resistorX: track.resistorX, current: track.current,
+        forward: track.forward, reverse: track.reverse,
         cableId:track.cableId,resistorId:track.resistorId,junctionY: track.junctionY, badgeSpread: track.badgeSpread, length: path.getTotalLength(), start,
       };
     });
@@ -331,10 +345,13 @@ function prepareMotion(segments) {
 
 function paintFlow() {
   if (!travelTime) return;
-  const time = phase % travelTime;
+  const sweep = phase % (isAC() ? 2 * travelTime : travelTime);
+  const reversing = isAC() && sweep >= travelTime;
+  const time = reversing ? 2 * travelTime - sweep : sweep;
   for (const track of tracks) {
     const portion = (time - track.start) / track.duration;
-    const active = portion >= 0 && portion < 1 && Math.abs(track.current) >= 1e-6;
+    const conducts = !isAC() || (reversing ? track.reverse : track.forward);
+    const active = portion >= 0 && portion < 1 && conducts && Math.abs(track.current) >= 1e-6;
     track.dot.style.display = active ? '' : 'none';
     if (active) {
       const point = track.path.getPointAtLength((track.current < 0 ? 1 - portion : portion) * track.length);
@@ -382,8 +399,14 @@ function highlight() {
 }
 
 function refresh() {
-  result = hasElectronics() ? solveElectronics(voltage, blocks, closed, storedVoltages) : solve(voltage, blocks, closed);
-  get('capacitor-controls').hidden = !hasCapacitor();
+  acCapture = isAC() ? captureAC(voltage, frequency, blocks, closed) : null;
+  result = acCapture?.summary ?? (hasElectronics() ? solveElectronics(voltage, blocks, closed, storedVoltages) : solve(voltage, blocks, closed));
+  get('frequency-row').hidden = !isAC();
+  get('source-voltage-label').textContent = isAC() ? 'Tensión/voltaje eficaz (RMS)' : 'Tensión/voltaje de CC';
+  get('diagram-legend').textContent = isAC()
+    ? 'CA: A y V eficaces (RMS), W medios. La animación ilustra el sentido de la corriente. Consulta el osciloscopio para ver la señal.'
+    : 'Tensión/voltaje respecto al terminal negativo (0 V). Los W indican la potencia de cada componente en su tramo y la potencia total en los tramos comunes.';
+  get('capacitor-controls').hidden = !hasCapacitor() || isAC();
   get('elapsed').textContent = `Tiempo simulado: ${format(elapsed)} s`;
   const loadCount = blocks.flat().length;
   get('diagram-description').textContent = `${loadCount} ${loadCount === 1 ? 'componente' : 'componentes'} · ${closed ? 'Circuito cerrado' : 'Circuito abierto'}`;
@@ -396,7 +419,86 @@ function refresh() {
   renderReadings();
   renderSteps();
   drawDiagram();
+  if (get('scope-panel').open) renderScope();
 }
+
+const scopePanel = get('scope-panel');
+const scopeWindows = { ac: [1, 2, 5], dc: [20, 100, 500, 2000] };
+const selectedWindow = { ac: 2, dc: 100 };
+
+function populateProbes() {
+  const options = [
+    ['0', isAC() ? 'Fuente A · entrada' : 'Fuente (+) · entrada'],
+    ...blocks.map((block, index) => {
+      const output = block.map(componentName).join(', ');
+      const input = blocks[index + 1]?.map(componentName).join(', ');
+      return [String(index + 1), input ? `Salida ${output} / entrada ${input}` : `Salida ${output} · retorno`];
+    }),
+    ['reference', isAC() ? 'Fuente B · referencia (0 V)' : 'Fuente (−) · referencia (0 V)'],
+  ];
+  for (const [id, fallback] of [['probe-positive', '0'], ['probe-negative', 'reference']]) {
+    const select = get(id);
+    const previous = select.value;
+    select.innerHTML = options.map(([value, label]) => `<option value="${value}">${label}</option>`).join('');
+    select.value = options.some(([value]) => value === previous) ? previous : fallback;
+  }
+}
+
+function renderScope() {
+  populateProbes();
+  const windowSize = selectedWindow[sourceMode];
+  const unit = isAC() ? 'ciclos' : 'ms';
+  get('scope-window').innerHTML = scopeWindows[sourceMode]
+    .map(value => `<option value="${value}">${value} ${value === 1 && isAC() ? 'ciclo' : unit}</option>`).join('');
+  get('scope-window').value = String(windowSize);
+  const seconds = isAC() ? windowSize / frequency : windowSize / 1000;
+  const samples = isAC()
+    ? acCapture.samples.slice(-(windowSize * acCapture.samplesPerCycle + 1))
+    : captureDC(voltage, blocks, closed, storedVoltages, seconds);
+  const values = readProbes(samples, get('probe-positive').value, get('probe-negative').value);
+  const compare = get('scope-reference').checked;
+  const reference = compare ? readProbes(samples, '0', 'reference') : [];
+  const max = Math.max(.001, ...values.map(Math.abs), ...reference.map(Math.abs));
+  const magnitude = 10 ** Math.floor(Math.log10(max));
+  const scale = Math.ceil(max / magnitude) * magnitude;
+  const left = 66, right = 657, top = 17, bottom = 248;
+  const y = volts => (bottom + top) / 2 - volts / scale * (bottom - top) / 2;
+  const grid = [];
+  for (let i = 0; i <= 8; i++) {
+    const x = left + (right - left) * i / 8;
+    grid.push(`<path d="M${x},${top}V${bottom}" stroke="#26364d"/>`);
+    if (i % 2 === 0) grid.push(`<text x="${x}" y="272" text-anchor="middle">${format(seconds * 1000 * i / 8)}${i === 8 ? ' ms' : ''}</text>`);
+  }
+  for (let i = -2; i <= 2; i++) {
+    const value = i * scale / 2;
+    grid.push(`<path d="M${left},${y(value)}H${right}" stroke="${i === 0 ? '#7d8da5' : '#26364d'}"/><text x="58" y="${y(value) + 5}" text-anchor="end">${format(value)} V</text>`);
+  }
+  const points = readings => readings.map((value, index) =>
+    `${(left + (right - left) * index / (readings.length - 1)).toFixed(2)},${y(value).toFixed(2)}`).join(' ');
+  const screen = get('scope-screen');
+  screen.innerHTML = grid.join('') +
+    (compare ? `<polyline points="${points(reference)}" fill="none" stroke="#fcd56c" stroke-width="2" stroke-dasharray="6 4"/>` : '') +
+    `<polyline points="${points(values)}" fill="none" stroke="#5eead4" stroke-width="3"/>`;
+  const statistics = waveformStats(values);
+  get('scope-readouts').innerHTML =
+    `<strong class="scope-measurement">Puntas: ${format(statistics.rms)} V RMS · ${format(statistics.peakToPeak)} Vpp</strong>` +
+    (compare ? '<span class="scope-source">Fuente · línea discontinua</span>' : '');
+  get('scope-note').textContent = isAC()
+    ? `${format(frequency)} Hz · ${windowSize} ${windowSize === 1 ? 'ciclo' : 'ciclos'}${hasCapacitor() ? ` · captura después de ${settlingCycles} ciclos simulados desde descarga` : ''}`
+    : `Vista previa de ${format(seconds * 1000)} ms desde el estado actual del circuito.`;
+}
+
+get('open-scope').addEventListener('click', () => {
+  renderScope();
+  scopePanel.showModal();
+});
+for (const id of ['probe-positive', 'probe-negative', 'scope-reference']) {
+  get(id).addEventListener('change', renderScope);
+}
+get('scope-window').addEventListener('change', event => {
+  selectedWindow[sourceMode] = Number(event.target.value);
+  renderScope();
+});
 
 function setNumeric(event, update) {
   const input = event.target;
@@ -455,6 +557,13 @@ get('preset').addEventListener('change', event => loadPreset(event.target.value)
 get('reset').addEventListener('click', () => loadPreset(preset));
 get('voltage').addEventListener('input', event => setNumeric(event, value => { voltage = value; }));
 get('voltage').addEventListener('blur', event => restoreNumeric(event.target, voltage));
+get('frequency').addEventListener('input', event => setNumeric(event, value => { frequency = value; }));
+get('frequency').addEventListener('blur', event => restoreNumeric(event.target, frequency));
+get('source-mode').addEventListener('change', event => {
+  sourceMode = event.target.value;
+  phase = 0;
+  refresh();
+});
 get('resistors').addEventListener('input', event => {
   const resistor = findResistor(event.target.dataset.value);
   if (resistor) setNumeric(event, value => { resistor[typeFor(resistor).field] = value; });

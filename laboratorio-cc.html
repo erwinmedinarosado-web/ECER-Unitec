@@ -4,18 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0c1320">
-  <meta name="description" content="Construye y prueba circuitos de corriente continua con animación.">
-  <title>Laboratorio de circuitos CC · Academia Eléctrica</title>
+  <meta name="description" content="Simula circuitos de corriente alterna y continua y mide su tensión/voltaje con un osciloscopio.">
+  <title>Laboratorio de circuitos CA/CC · Academia Eléctrica</title>
   <link rel="stylesheet" href="accesibilidad.css">
   <link rel="stylesheet" href="interfaz-simple.css">
-  <link rel="stylesheet" href="laboratorio-cc/style.css?v=rutas2">
+  <link rel="stylesheet" href="laboratorio-cc/style.css?v=osciloscopio">
 </head>
 <body>
   <a class="skip-link" href="#contenido-principal">Saltar al contenido</a>
-  <header class="site-header"><a class="brand" href="index.html" aria-label="Academia Eléctrica, inicio"><span class="brand-symbol" aria-hidden="true">E</span><span class="brand-copy"><strong>Academia Eléctrica</strong><small>Ayudante de perito · Puerto Rico</small></span></a><nav class="site-nav" aria-label="Navegación principal"><a href="index.html">Simulador de examen de ayudante de perito</a><a href="circuitos.html">Simulador de circuitos</a><a href="laboratorio-cc.html" aria-current="page">Laboratorio de circuitos CC</a><a href="index.html#estudio">Mi estudio</a><a href="repaso.html">Repaso</a><a href="practica.html">Hojas de práctica</a><a href="examenes.html">Fechas de exámenes</a><a href="originales.html">Originales</a><details class="resources-nav"><summary>Recursos</summary><div class="resources-menu"><a href="terminologia.html">Glosario técnico</a><a href="revision-profesional.html">Revisión profesional</a><a href="pruebas-usuarios.html">Pruebas con estudiantes</a><a href="index.html#recursos">Reportes y calidad del material</a></div></details></nav></header>
+  <header class="site-header"><a class="brand" href="index.html" aria-label="Academia Eléctrica, inicio"><span class="brand-symbol" aria-hidden="true">E</span><span class="brand-copy"><strong>Academia Eléctrica</strong><small>Ayudante de perito · Puerto Rico</small></span></a><nav class="site-nav" aria-label="Navegación principal"><a href="index.html">Simulador de examen de ayudante de perito</a><a href="circuitos.html">Simulador de circuitos</a><a href="laboratorio-cc.html" aria-current="page">Laboratorio de circuitos CA/CC</a><a href="index.html#estudio">Mi estudio</a><a href="repaso.html">Repaso</a><a href="practica.html">Hojas de práctica</a><a href="examenes.html">Fechas de exámenes</a><a href="originales.html">Originales</a><details class="resources-nav"><summary>Recursos</summary><div class="resources-menu"><a href="terminologia.html">Glosario técnico</a><a href="revision-profesional.html">Revisión profesional</a><a href="pruebas-usuarios.html">Pruebas con estudiantes</a><a href="index.html#recursos">Reportes y calidad del material</a></div></details></nav></header>
   <main class="shell" id="contenido-principal" tabindex="-1">
     <div class="intro">
-      <div><h1>Laboratorio de circuitos CC</h1><p>Construye circuitos de corriente continua, observa cómo se reparte la corriente y comprueba los cálculos.</p></div>
+      <div><h1>Laboratorio de circuitos CA/CC</h1><p>Construye circuitos de corriente alterna o continua y compara las señales con el osciloscopio.</p></div>
       <label class="preset-label" for="preset">Configuración inicial
         <select id="preset">
           <option value="mixed">Serie-paralelo</option>
@@ -35,21 +35,49 @@
         </div>
         <div class="diagram-wrap" id="diagram-wrap"><svg id="diagram" role="group" aria-label="Esquema eléctrico interactivo"></svg></div>
         <div class="diagram-footer">
-          <span><i class="current-key"></i> Tensión/voltaje respecto al terminal negativo (0 V). Los W indican la potencia de cada componente en su tramo y la potencia total en los tramos comunes.</span>
+          <span id="diagram-legend"><i class="current-key"></i> Tensión/voltaje respecto al terminal negativo (0 V). Los W indican la potencia de cada componente en su tramo y la potencia total en los tramos comunes.</span>
           <div class="actions">
             <button id="labels" aria-pressed="true">Etiquetas de A, V y W</button>
             <label class="cc-route-label" for="cc-route">Seguir un cable <select id="cc-route"></select></label>
+            <button id="open-scope" type="button" aria-haspopup="dialog">Osciloscopio</button>
             <button id="animate" aria-pressed="true">Pausar animación</button>
             <button type="button" id="panel-screen" data-viewport-only aria-controls="schematic-panel" aria-pressed="false">Pantalla completa</button>
           </div>
         </div>
+        <dialog id="scope-panel" aria-labelledby="scope-heading">
+          <div class="panel-header">
+            <div><h2 id="scope-heading">Osciloscopio</h2><p>La señal muestra la diferencia de tensión/voltaje entre las dos puntas.</p></div>
+            <form method="dialog"><button type="submit" autofocus>Cerrar</button></form>
+          </div>
+          <div class="scope-body">
+            <div class="scope-controls">
+              <label for="probe-positive">Punta (+)<select id="probe-positive"></select></label>
+              <label for="probe-negative">Punta (−)<select id="probe-negative"></select></label>
+              <label for="scope-window">Ventana de tiempo<select id="scope-window"></select></label>
+              <label class="scope-reference"><input id="scope-reference" type="checkbox"> Comparar con la fuente</label>
+            </div>
+            <svg id="scope-screen" viewBox="0 0 680 285" role="img" aria-label="Gráfica de tensión/voltaje en función del tiempo"></svg>
+            <div class="scope-readouts" id="scope-readouts" aria-live="polite"></div>
+            <p id="scope-note"></p>
+          </div>
+        </dialog>
       </section>
       <section class="card controls" aria-labelledby="editor-heading">
         <div class="panel-header"><div><h2 id="editor-heading">Configuración del circuito</h2><p>Cambia los valores para probar el circuito.</p></div></div>
         <div class="settings">
+          <label class="component-picker" for="source-mode">Tipo de fuente
+            <select id="source-mode">
+              <option value="dc">CC · Corriente continua</option>
+              <option value="ac">CA · Corriente alterna senoidal</option>
+            </select>
+          </label>
           <div class="source-row">
-            <label for="voltage">Fuente de CC</label>
+            <label for="voltage" id="source-voltage-label">Tensión/voltaje de CC</label>
             <div class="unit-input"><input id="voltage" type="number" min="0" max="1000" step="any" inputmode="decimal"><span>V</span></div>
+          </div>
+          <div class="source-row" id="frequency-row" hidden>
+            <label for="frequency">Frecuencia</label>
+            <div class="unit-input"><input id="frequency" type="number" min="1" max="1000" step="any" value="60" inputmode="decimal"><span>Hz</span></div>
           </div>
           <button class="power" id="power">Abrir circuito</button>
           <div class="separator"></div>
@@ -94,6 +122,6 @@
     </div>
   </main>
   <script src="circuito-lab/pantalla.js"></script>
-  <script type="module" src="laboratorio-cc/app.js?v=componentes"></script>
+  <script type="module" src="laboratorio-cc/app.js?v=osciloscopio"></script>
 </body>
 </html>
