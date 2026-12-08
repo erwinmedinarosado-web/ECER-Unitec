@@ -1,5 +1,5 @@
-import { presets, solve, solveElectronics } from './engine.mjs?v=componentes';
-import { captureAC, captureDC, readProbes, waveformStats, settlingCycles } from './scope.mjs?v=osciloscopio';
+import { presets, solve, solveElectronics } from './engine.mjs?v=motores';
+import { captureAC, captureDC, readProbes, waveformStats, settlingCycles } from './scope.mjs?v=motores';
 
 const get = id => document.getElementById(id);
 const palette = ['#5eead4', '#93c5fd', '#fda4af', '#fcd56c', '#c4b5fd', '#7dd3fc', '#bef264'];
@@ -14,6 +14,7 @@ const componentTypes = {
   led: { name: 'LED', prefix: 'LED', field: 'forward', unit: 'V', value: 2, min: .01, max: 20 },
   switch: { name: 'Interruptor', prefix: 'S' },
   lamp: { name: 'Lámpara resistiva', prefix: 'L', field: 'ohms', unit: 'Ω', value: 100, min: .01, max: 1e7 },
+  motor: { name: 'Motor', prefix: 'M', field: 'ohms', unit: 'Ω', value: 5, min: .1, max: 1e5 },
 };
 const typeFor = part => componentTypes[part.kind ?? 'resistor'];
 const componentName = part => typeFor(part).prefix + String(part.id).replace(/\d/g, digit => subscript[Number(digit)]);
@@ -35,6 +36,7 @@ let acCapture;
 const isAC = () => sourceMode === 'ac';
 const hasElectronics = () => blocks.some(block => block.some(part => part.kind));
 const hasCapacitor = () => blocks.some(block => block.some(part => part.kind === 'capacitor'));
+const hasMotor = () => blocks.some(block => block.some(part => part.kind === 'motor'));
 let paused = motionPreference.matches;
 let showLabels = true;
 let tracks = [];
@@ -67,18 +69,25 @@ function loadPreset(name) {
 function componentRow(part) {
   const type = typeFor(part);
   const name = componentName(part);
+  const valueLabel = part.kind === 'motor' ? 'Resistencia del devanado (Ω)'
+    : type.field === 'forward' ? 'Umbral de conducción (V)' : type.unit;
   const value = type.field
-    ? `<div class="unit-input"><input id="res-${part.id}" data-value="${part.id}" aria-label="${name} · ${type.field === 'forward' ? 'Umbral de conducción (V)' : type.unit}" type="number" min="${type.min}" max="${type.max}" step="any" value="${part[type.field]}" inputmode="decimal"><span>${type.unit}</span></div>`
+    ? `<div class="unit-input"><input id="res-${part.id}" data-value="${part.id}" aria-label="${name} · ${valueLabel}" type="number" min="${type.min}" max="${type.max}" step="any" value="${part[type.field]}" inputmode="decimal"><span>${type.unit}</span></div>`
     : '';
   const control = part.kind === 'switch'
     ? `<button id="res-${part.id}" data-toggle="${part.id}" aria-label="${part.on ? 'Abrir' : 'Cerrar'} ${name}">${part.on ? 'Abrir' : 'Cerrar'} ${name}</button>`
     : part.kind === 'diode' || part.kind === 'led'
       ? `<button data-toggle="${part.id}" aria-label="Invertir ${name}" title="Invertir ${name}">${part.reversed ? '←' : '→'}</button>`
       : '';
-  return `<div class="resistor-row" data-reading="${part.id}">
+  const motorControls = part.kind === 'motor' ? `<div class="motor-controls">
+    <div class="unit-input"><input data-value="${part.id}" data-field="millihenries" aria-label="${name} · Inductancia del devanado (mH)" type="number" min=".01" max="1000" step="any" value="${part.millihenries}" inputmode="decimal"><span>mH</span></div>
+    <button type="button" data-toggle="${part.id}" aria-pressed="${Boolean(part.stalled)}" aria-label="Rotor bloqueado · ${name}">${part.stalled ? 'Rotor bloqueado' : 'Rotor libre'}</button>
+  </div>` : '';
+  return `<div class="resistor-row${part.kind === 'motor' ? ' motor-row' : ''}" data-reading="${part.id}">
     <label for="res-${part.id}" style="color:${colorFor(part.id)}" title="${type.name}">${name}</label>
     ${value}${control}
     <button class="remove" data-remove="${part.id}" aria-label="Quitar ${name}" ${blocks.flat().length === 1 ? 'disabled' : ''}>×</button>
+    ${motorControls}
   </div>`;
 }
 
@@ -127,6 +136,9 @@ function renderSteps() {
     if (kinds.includes('lamp')) steps.push(['Lámpara', 'La lámpara se aproxima como una resistencia fija.']);
     steps.push(['Potencia de cada componente', 'P = V × I. Un capacitor puede absorber potencia al cargar y entregarla al descargar.']);
   }
+  if (hasMotor()) {
+    steps.push(['Modelo del motor', 'El rotor bloqueado usa la resistencia del devanado. El rotor libre añade una carga equivalente de 3 veces esa resistencia. En CA se incluye la inductancia del devanado.']);
+  }
   if (isAC() || hasElectronics()) {
     get('steps').innerHTML = steps.map(([title, expression]) => `<li><div><strong>${title}</strong><code>${expression}</code></div></li>`).join('');
     return;
@@ -173,7 +185,8 @@ function wire(path, className = '') {
 function drawComponent(part, x, y) {
   const type = typeFor(part);
   const name = componentName(part);
-  const detail = type.field ? `${format(part[type.field])} ${type.unit}` : part.on ? 'Cerrado' : 'Abierto';
+  const detail = part.kind === 'motor' ? (part.stalled ? 'Bloqueado' : 'Libre')
+    : type.field ? `${format(part[type.field])} ${type.unit}` : part.on ? 'Cerrado' : 'Abierto';
   const zigzag = [-24, -18, -12, -6, 0, 6, 12, 18, 24]
     .map((offset, index) => `L ${offset} ${index % 2 === 0 ? -7 : 7}`).join(' ');
   const diode = 'M-30 0H-10 M-10 -9L9 0 -10 9Z M9 -10V10 M9 0H30';
@@ -183,6 +196,7 @@ function drawComponent(part, x, y) {
     led: diode + ' M0 -11l8 -8 m-4 0h4v4 M8 -11l8 -8 m-4 0h4v4',
     switch: `M-30 0H-15 L15 ${part.on ? 0 : -10} M15 0H30`,
     lamp: 'M-30 0H-12 M12 0H30 M-8 -8L8 8 M8 -8L-8 8 M-12 0a12 12 0 1 0 24 0a12 12 0 1 0 -24 0',
+    motor: 'M-30 0H-12 M12 0H30 M-12 0a12 12 0 1 0 24 0a12 12 0 1 0 -24 0',
   };
   return `<g class="component" role="button" tabindex="0" data-component="${part.id}"
     aria-label="Inspeccionar ${type.name} ${name}, ${detail}" style="color:${colorFor(part.id)}">
@@ -191,6 +205,7 @@ function drawComponent(part, x, y) {
     <g transform="translate(${x} ${y}) scale(${part.reversed ? -1 : 1} 1)">
       ${part.kind === 'led' && Math.abs(part.current) >= 1e-4 ? '<circle r="10" fill="currentColor" opacity=".35"/>' : ''}
       ${wire(paths[part.kind] ?? `M-30 0 ${zigzag} L30 0`, 'load-wire')}
+      ${part.kind === 'motor' ? '<text x="0" y="4" text-anchor="middle" font-size="12">M</text>' : ''}
     </g>
     <text x="${x}" y="${y - (part.kind === 'led' ? 23 : 16)}" text-anchor="middle" font-size="15">${name} · ${detail}</text>
   </g>`;
@@ -484,7 +499,7 @@ function renderScope() {
     `<strong class="scope-measurement">Puntas: ${format(statistics.rms)} V RMS · ${format(statistics.peakToPeak)} Vpp</strong>` +
     (compare ? '<span class="scope-source">Fuente · línea discontinua</span>' : '');
   get('scope-note').textContent = isAC()
-    ? `${format(frequency)} Hz · ${windowSize} ${windowSize === 1 ? 'ciclo' : 'ciclos'}${hasCapacitor() ? ` · captura después de ${settlingCycles} ciclos simulados desde descarga` : ''}`
+    ? `${format(frequency)} Hz · ${windowSize} ${windowSize === 1 ? 'ciclo' : 'ciclos'}${hasCapacitor() || hasMotor() ? ` · captura después de ${settlingCycles} ciclos simulados desde reposo eléctrico` : ''}`
     : `Vista previa de ${format(seconds * 1000)} ms desde el estado actual del circuito.`;
 }
 
@@ -529,12 +544,13 @@ function addComponent() {
   if (kind !== 'resistor') part.kind = kind;
   if (type.field) part[type.field] = type.value;
   if (kind === 'switch') part.on = true;
+  if (kind === 'motor') part.millihenries = 30;
   return part;
 }
 
 get('advance-charge').addEventListener('click', () => {
   for (let step = 0; step < 100; step++) {
-    storedVoltages = solveElectronics(voltage, blocks, closed, storedVoltages, .001).nextVoltages;
+    storedVoltages = solveElectronics(voltage, blocks, closed, storedVoltages, .001).nextState;
   }
   elapsed += .1;
   changes = true;
@@ -566,17 +582,18 @@ get('source-mode').addEventListener('change', event => {
 });
 get('resistors').addEventListener('input', event => {
   const resistor = findResistor(event.target.dataset.value);
-  if (resistor) setNumeric(event, value => { resistor[typeFor(resistor).field] = value; });
+  if (resistor) setNumeric(event, value => { resistor[event.target.dataset.field ?? typeFor(resistor).field] = value; });
 });
 get('resistors').addEventListener('focusout', event => {
   const resistor = findResistor(event.target.dataset.value);
-  if (resistor) restoreNumeric(event.target, resistor[typeFor(resistor).field]);
+  if (resistor) restoreNumeric(event.target, resistor[event.target.dataset.field ?? typeFor(resistor).field]);
 });
 get('resistors').addEventListener('click', event => {
   const { remove, branch, toggle } = event.target.dataset;
   if (toggle !== undefined) {
     const part = findResistor(toggle);
     if (part.kind === 'switch') part.on = !part.on;
+    else if (part.kind === 'motor') part.stalled = !part.stalled;
     else part.reversed = !part.reversed;
     topologyChanged();
     get('resistors').querySelector(`[data-toggle="${toggle}"]`)?.focus();

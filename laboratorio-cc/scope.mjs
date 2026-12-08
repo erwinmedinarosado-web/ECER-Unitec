@@ -1,4 +1,4 @@
-import { solve, solveElectronics } from './engine.mjs?v=componentes';
+import { solve, solveElectronics } from './engine.mjs?v=motores';
 
 const samplesPerCycle = 160;
 const warmupCycles = 24;
@@ -15,17 +15,17 @@ function directions(values) {
 }
 
 export function captureAC(voltageRms, frequency, blocks, closed) {
-  const hasCapacitor = blocks.flat().some(part => part.kind === 'capacitor');
+  const hasStorage = blocks.flat().some(part => part.kind === 'capacitor' || part.kind === 'motor');
   const electronic = blocks.flat().some(part => part.kind);
   const dt = 1 / (frequency * samplesPerCycle);
-  const warmup = hasCapacitor ? warmupCycles * samplesPerCycle : 0;
-  let charge = new Map();
+  const warmup = hasStorage ? warmupCycles * samplesPerCycle : 0;
+  let state = new Map();
   const samples = [];
   for (let index = 0; index <= warmup + capturedCycles * samplesPerCycle; index++) {
     const angle = 2 * Math.PI * (index % samplesPerCycle) / samplesPerCycle;
     const voltage = Math.SQRT2 * voltageRms * Math.sin(angle);
-    const reading = electronic ? solveElectronics(voltage, blocks, closed, charge, dt) : solve(voltage, blocks, closed);
-    if (hasCapacitor) charge = reading.nextVoltages;
+    const reading = electronic ? solveElectronics(voltage, blocks, closed, state, dt, true) : solve(voltage, blocks, closed);
+    if (hasStorage) state = reading.nextState;
     if (index >= warmup) samples.push(reading);
   }
   const cycle = samples.slice(-(samplesPerCycle + 1), -1);
@@ -63,7 +63,7 @@ export function captureDC(voltage, blocks, closed, storedVoltages, seconds) {
   return Array.from({ length: count + 1 }, (_, index) => {
     if (!electronic) return solve(voltage, blocks, closed);
     const reading = solveElectronics(voltage, blocks, closed, charge, index === 0 ? 0 : seconds / count);
-    charge = reading.nextVoltages;
+    charge = reading.nextState;
     return reading;
   });
 }

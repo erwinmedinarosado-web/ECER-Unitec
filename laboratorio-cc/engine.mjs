@@ -33,7 +33,7 @@ export function solve(voltage, blocks, closed) {
 const leakage = 1e-9;
 const capacitorResistance = 0.1;
 
-function componentModel(part, stored, dt) {
+function componentModel(part, stored, dt, modelInductance) {
   switch (part.kind) {
     case 'capacitor': {
       const farads = part.microfarads * 1e-6;
@@ -49,6 +49,13 @@ function componentModel(part, stored, dt) {
     }
     case 'switch':
       return { conductance: part.on ? 20 : leakage, offset: 0 };
+    case 'motor': {
+      // The running load is represented by an additional series resistance.
+      const resistance = part.ohms * (part.stalled ? 1 : 4);
+      const reactanceStep = modelInductance && dt > 0 ? part.millihenries * 1e-3 / dt : 0;
+      const conductance = 1 / (resistance + reactanceStep);
+      return { conductance, offset: conductance * reactanceStep * stored };
+    }
     default:
       return { conductance: 1 / part.ohms, offset: 0 };
   }
@@ -70,8 +77,8 @@ function blockModel(models) {
   };
 }
 
-export function solveElectronics(voltage, blocks, closed, storedVoltages, dt = 0) {
-  const models = blocks.map(block => block.map(part => componentModel(part, storedVoltages.get(part.id) ?? 0, dt)));
+export function solveElectronics(voltage, blocks, closed, storedState, dt = 0, modelInductance = false) {
+  const models = blocks.map(block => block.map(part => componentModel(part, storedState.get(part.id) ?? 0, dt, modelInductance)));
   const dropsAt = models.map(blockModel);
   let totalCurrent = 0;
   if (closed) {
@@ -88,17 +95,18 @@ export function solveElectronics(voltage, blocks, closed, storedVoltages, dt = 0
     totalCurrent = (low + high) / 2;
   }
   const drops = dropsAt.map(drop => drop(totalCurrent));
-  const nextVoltages = new Map();
+  const nextState = new Map();
   const groups = blocks.map((block, index) => block.map((part, branch) => {
     const drop = drops[index];
     const model = models[index][branch];
     const current = model.conductance * drop + model.offset +
       (model.knee === undefined ? 0 : model.slope * Math.max(0, drop - model.knee));
-    if (part.kind === 'capacitor') nextVoltages.set(part.id, (storedVoltages.get(part.id) ?? 0) + dt * current / (part.microfarads * 1e-6));
+    if (part.kind === 'capacitor') nextState.set(part.id, (storedState.get(part.id) ?? 0) + dt * current / (part.microfarads * 1e-6));
+    if (part.kind === 'motor' && modelInductance) nextState.set(part.id, current);
     return { ...part, drop, current, power: drop * current };
   }));
   const nodeVoltages = [voltage];
   for (const drop of drops) nodeVoltages.push(nodeVoltages.at(-1) - drop);
   if (closed) nodeVoltages[blocks.length] = 0;
-  return { totalCurrent, totalPower: voltage * totalCurrent, groups, nodeVoltages, nextVoltages };
+  return { totalCurrent, totalPower: voltage * totalCurrent, groups, nodeVoltages, nextState };
 }

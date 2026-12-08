@@ -93,6 +93,9 @@ html.panel-open { overflow: hidden; }
 .resistor-row label { flex: 1; font-weight: 650; }
 .resistor-row.selected { background: #233349; box-shadow: -6px 0 #233349, 6px 0 #233349; border-radius: 3px; }
 .resistor-row .unit-input { width: 96px; }
+.motor-row { flex-wrap: wrap; padding-bottom: 6px; }
+.motor-controls { display: flex; flex: 1 0 100%; gap: 8px; flex-wrap: wrap; }
+.motor-controls button { flex: 1; }
 .remove { width: 40px; padding-inline: 0; font-size: 1rem; }
 .group { margin: 5px 0; padding: 4px 8px 6px; border: 1px solid var(--line); border-radius: 8px; }
 .group-title { color: var(--muted); font-size: .875rem; gap: 2px; }
