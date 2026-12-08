@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0c1320">
-  <meta name="description" content="Construye y prueba circuitos resistivos de corriente continua con animación.">
+  <meta name="description" content="Construye y prueba circuitos de corriente continua con animación.">
   <title>Laboratorio de circuitos CC · Academia Eléctrica</title>
   <link rel="stylesheet" href="accesibilidad.css">
   <link rel="stylesheet" href="interfaz-simple.css">
@@ -22,6 +22,7 @@
           <option value="series">Serie</option>
           <option value="parallel">Paralelo</option>
           <option value="divider">Divisor de tensión/voltaje</option>
+          <option value="rc">Carga de un capacitor (RC)</option>
           <option value="custom">Circuito personalizado</option>
         </select>
       </label>
@@ -34,7 +35,7 @@
         </div>
         <div class="diagram-wrap" id="diagram-wrap"><svg id="diagram" role="group" aria-label="Esquema eléctrico interactivo"></svg></div>
         <div class="diagram-footer">
-          <span><i class="current-key"></i> Tensión/voltaje respecto al terminal negativo (0 V). Los W indican la potencia de cada resistor en su tramo y la potencia total en los tramos comunes.</span>
+          <span><i class="current-key"></i> Tensión/voltaje respecto al terminal negativo (0 V). Los W indican la potencia de cada componente en su tramo y la potencia total en los tramos comunes.</span>
           <div class="actions">
             <button id="labels" aria-pressed="true">Etiquetas de A, V y W</button>
             <label class="cc-route-label" for="cc-route">Seguir un cable <select id="cc-route"></select></label>
@@ -52,11 +53,28 @@
           </div>
           <button class="power" id="power">Abrir circuito</button>
           <div class="separator"></div>
-          <div class="resistance-header"><h3>Resistores</h3><button id="reset" class="text-button">Restablecer</button></div>
+          <div class="resistance-header"><h3>Componentes</h3><button id="reset" class="text-button">Restablecer</button></div>
           <div id="resistors"></div>
+          <label class="component-picker" for="component-type">Componente que quieres añadir
+            <select id="component-type">
+              <option value="resistor">Resistor</option>
+              <option value="capacitor">Capacitor</option>
+              <option value="diode">Diodo</option>
+              <option value="led">LED</option>
+              <option value="switch">Interruptor</option>
+              <option value="lamp">Lámpara resistiva</option>
+            </select>
+          </label>
           <div class="add-buttons">
-            <button id="add-series">+ Resistor en serie</button>
+            <button id="add-series">+ En serie</button>
             <button id="add-parallel">+ Grupo en paralelo</button>
+          </div>
+          <div id="capacitor-controls" class="capacitor-controls" hidden>
+            <span id="elapsed"></span>
+            <div class="actions">
+              <button id="advance-charge">Avanzar 0.1 s</button>
+              <button id="reset-charge">Reiniciar carga</button>
+            </div>
           </div>
         </div>
       </section>
@@ -65,10 +83,10 @@
         <ol id="steps"></ol>
       </section>
       <section class="card readings" aria-labelledby="readings-heading">
-        <div class="panel-header"><div><h2 id="readings-heading">Mediciones</h2><p>Selecciona un resistor en el diagrama para resaltar su lectura.</p></div></div>
+        <div class="panel-header"><div><h2 id="readings-heading">Mediciones</h2><p>Selecciona un componente en el diagrama para resaltar su lectura.</p></div></div>
         <div class="metrics" id="metrics"></div>
         <div class="table-wrap">
-          <table><caption class="sr-only">Lecturas simuladas por resistor</caption>
+          <table><caption class="sr-only">Lecturas simuladas por componente</caption>
           <thead><tr><th scope="col">Carga</th><th scope="col">Caída de tensión/voltaje</th><th scope="col">Corriente</th><th scope="col">Potencia</th></tr></thead>
           <tbody id="measurements"></tbody></table>
         </div>
@@ -76,6 +94,6 @@
     </div>
   </main>
   <script src="circuito-lab/pantalla.js"></script>
-  <script type="module" src="laboratorio-cc/app.js?v=rutas2"></script>
+  <script type="module" src="laboratorio-cc/app.js?v=componentes"></script>
 </body>
 </html>

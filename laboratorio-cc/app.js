@@ -1,4 +1,4 @@
-import { presets, solve } from './engine.mjs';
+import { presets, solve, solveElectronics } from './engine.mjs?v=componentes';
 
 const get = id => document.getElementById(id);
 const palette = ['#5eead4', '#93c5fd', '#fda4af', '#fcd56c', '#c4b5fd', '#7dd3fc', '#bef264'];
@@ -6,17 +6,30 @@ const mainColor = '#5eead4';
 const diagram = get('diagram');
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
 const subscript = '₀₁₂₃₄₅₆₇₈₉';
-const resistorName = id => 'R' + String(id).replace(/\d/g, digit => subscript[Number(digit)]);
+const componentTypes = {
+  resistor: { name: 'Resistor', prefix: 'R', field: 'ohms', unit: 'Ω', value: 10, min: .01, max: 1e7 },
+  capacitor: { name: 'Capacitor', prefix: 'C', field: 'microfarads', unit: 'µF', value: 10000, min: .01, max: 1e8 },
+  diode: { name: 'Diodo', prefix: 'D', field: 'forward', unit: 'V', value: .7, min: .01, max: 20 },
+  led: { name: 'LED', prefix: 'LED', field: 'forward', unit: 'V', value: 2, min: .01, max: 20 },
+  switch: { name: 'Interruptor', prefix: 'S' },
+  lamp: { name: 'Lámpara resistiva', prefix: 'L', field: 'ohms', unit: 'Ω', value: 100, min: .01, max: 1e7 },
+};
+const typeFor = part => componentTypes[part.kind ?? 'resistor'];
+const componentName = part => typeFor(part).prefix + String(part.id).replace(/\d/g, digit => subscript[Number(digit)]);
 const colorFor = id => palette[(id - 1) % palette.length];
 const format = number => {
-  if (!number) return '0';
-  if (number < 0.01 || number >= 1e6) return number.toExponential(2);
+  if (Math.abs(number) < 1e-6) return '0';
+  if (Math.abs(number) < 0.01 || Math.abs(number) >= 1e6) return number.toExponential(2);
   return new Intl.NumberFormat('es-PR', { maximumFractionDigits: 2 }).format(number);
 };
 
 let preset = 'mixed';
 let voltage, blocks, closed, nextId, selected, result;
 let changes = false;
+let storedVoltages = new Map();
+let elapsed = 0;
+const hasElectronics = () => blocks.some(block => block.some(part => part.kind));
+const hasCapacitor = () => blocks.some(block => block.some(part => part.kind === 'capacitor'));
 let paused = motionPreference.matches;
 let showLabels = true;
 let tracks = [];
@@ -36,6 +49,8 @@ function loadPreset(name) {
   closed = true;
   selected = null;
   changes = false;
+  storedVoltages = new Map();
+  elapsed = 0;
   phase = 0;
   get('preset').value = name;
   get('voltage').value = voltage;
@@ -44,18 +59,28 @@ function loadPreset(name) {
   refresh();
 }
 
-function resistorRow(resistor) {
-  return `<div class="resistor-row" data-reading="${resistor.id}">
-    <label for="res-${resistor.id}" style="color:${colorFor(resistor.id)}">${resistorName(resistor.id)}</label>
-    <div class="unit-input"><input id="res-${resistor.id}" data-ohms="${resistor.id}" type="number" min="0.01" max="10000000" step="any" value="${resistor.ohms}" inputmode="decimal"><span>Ω</span></div>
-    <button class="remove" data-remove="${resistor.id}" aria-label="Quitar resistor R${resistor.id}" ${blocks.flat().length === 1 ? 'disabled' : ''}>×</button>
+function componentRow(part) {
+  const type = typeFor(part);
+  const name = componentName(part);
+  const value = type.field
+    ? `<div class="unit-input"><input id="res-${part.id}" data-value="${part.id}" aria-label="${name} · ${type.field === 'forward' ? 'Umbral de conducción (V)' : type.unit}" type="number" min="${type.min}" max="${type.max}" step="any" value="${part[type.field]}" inputmode="decimal"><span>${type.unit}</span></div>`
+    : '';
+  const control = part.kind === 'switch'
+    ? `<button id="res-${part.id}" data-toggle="${part.id}">${part.on ? 'Abrir' : 'Cerrar'} ${name}</button>`
+    : part.kind === 'diode' || part.kind === 'led'
+      ? `<button data-toggle="${part.id}" aria-label="Invertir ${name}" title="Invertir ${name}">${part.reversed ? '←' : '→'}</button>`
+      : '';
+  return `<div class="resistor-row" data-reading="${part.id}">
+    <label for="res-${part.id}" style="color:${colorFor(part.id)}" title="${type.name}">${name}</label>
+    ${value}${control}
+    <button class="remove" data-remove="${part.id}" aria-label="Quitar ${name}" ${blocks.flat().length === 1 ? 'disabled' : ''}>×</button>
   </div>`;
 }
 
 function renderEditor() {
   let groupNumber = 0;
   get('resistors').innerHTML = blocks.map((block, index) => {
-    const rows = block.map(resistorRow).join('');
+    const rows = block.map(componentRow).join('');
     if (block.length === 1) return rows;
     return `<div class="group">
       <div class="group-title"><span>Grupo en paralelo ${++groupNumber}</span><button data-branch="${index}" ${block.length >= 4 ? 'disabled' : ''}>+ Rama</button></div>
@@ -68,7 +93,7 @@ function renderEditor() {
 
 function renderReadings() {
   const metrics = [
-    ['Resistencia equivalente', result.loadResistance, 'Ω'],
+    ...(hasElectronics() ? [] : [['Resistencia equivalente', result.loadResistance, 'Ω']]),
     ['Corriente total', result.totalCurrent, 'A'],
     ['Potencia total', result.totalPower, 'W'],
   ];
@@ -77,7 +102,7 @@ function renderReadings() {
   ).join('');
   get('measurements').innerHTML = result.groups.flat().sort((a, b) => a.id - b.id).map(resistor =>
     `<tr data-reading="${resistor.id}">
-      <th scope="row" style="color:${colorFor(resistor.id)}">${resistorName(resistor.id)}</th>
+      <th scope="row" style="color:${colorFor(resistor.id)}">${componentName(resistor)}</th>
       <td>${format(resistor.drop)} V</td><td>${format(resistor.current)} A</td><td>${format(resistor.power)} W</td>
     </tr>`
   ).join('');
@@ -85,10 +110,20 @@ function renderReadings() {
 
 function renderSteps() {
   const steps = [];
+  if (hasElectronics()) {
+    steps.push(['Leyes de Kirchhoff', 'Los elementos en paralelo comparten tensión/voltaje. La suma de sus corrientes da la corriente del bloque.']);
+    if (hasCapacitor()) steps.push(['Capacitor', 'I = C × ΔV/Δt. Usa Avanzar para cargar o descargar el capacitor y medir su respuesta.']);
+    const kinds = blocks.flat().map(part => part.kind);
+    if (kinds.includes('diode') || kinds.includes('led')) steps.push(['Diodo y LED', 'El modelo usa el umbral configurado y 1 Ω en conducción. Al invertir el componente, cambia el sentido en que conduce.']);
+    if (kinds.includes('lamp')) steps.push(['Lámpara', 'La lámpara se aproxima como una resistencia fija.']);
+    steps.push(['Potencia de cada componente', 'P = V × I. Un capacitor puede absorber potencia al cargar y entregarla al descargar.']);
+    get('steps').innerHTML = steps.map(([title, expression]) => `<li><div><strong>${title}</strong><code>${expression}</code></div></li>`).join('');
+    return;
+  }
   const equivalentNames = [];
   blocks.forEach((block, index) => {
     if (block.length === 1) {
-      equivalentNames.push(resistorName(block[0].id));
+      equivalentNames.push(componentName(block[0]));
       return;
     }
     const equivalentName = 'Rₚ' + (index + 1);
@@ -104,13 +139,13 @@ function renderSteps() {
     result.groups.forEach(group => {
       if (group.length === 1) {
         const resistor = group[0];
-        steps.push([`Caída de tensión/voltaje en ${resistorName(resistor.id)}`,
+        steps.push([`Caída de tensión/voltaje en ${componentName(resistor)}`,
           `V = I × R ≈ ${format(resistor.current)} A × ${format(resistor.ohms)} Ω ≈ ${format(resistor.drop)} V`]);
         return;
       }
       steps.push(['Calcula la tensión/voltaje común y la corriente de cada rama', [
         `Vₚ = I × Rₚ ≈ ${format(group[0].drop)} V`,
-        ...group.map(resistor => `I(${resistorName(resistor.id)}) = Vₚ / ${format(resistor.ohms)} Ω ≈ ${format(resistor.current)} A`),
+        ...group.map(resistor => `I(${componentName(resistor)}) = Vₚ / ${format(resistor.ohms)} Ω ≈ ${format(resistor.current)} A`),
       ].join(' · ')]);
     });
   } else {
@@ -124,15 +159,29 @@ function wire(path, className = '') {
   return `<path class="wire ${className}" d="${path}"/>`;
 }
 
-function drawResistor(resistor, x, y) {
+function drawComponent(part, x, y) {
+  const type = typeFor(part);
+  const name = componentName(part);
+  const detail = type.field ? `${format(part[type.field])} ${type.unit}` : part.on ? 'Cerrado' : 'Abierto';
   const zigzag = [-24, -18, -12, -6, 0, 6, 12, 18, 24]
-    .map((offset, index) => `L ${x + offset} ${y + (index % 2 === 0 ? -7 : 7)}`).join(' ');
-  return `<g class="component" role="button" tabindex="0" data-component="${resistor.id}"
-    aria-label="Inspeccionar resistor R${resistor.id}, ${resistor.ohms} ohmios" style="color:${colorFor(resistor.id)}">
-    <title>R${resistor.id} · ${format(resistor.drop)} V · ${format(resistor.current)} A · ${format(resistor.power)} W</title>
-    <rect x="${x - 56}" y="${y - 33}" width="112" height="49" rx="6"/>
-    ${wire(`M ${x - 30} ${y} ${zigzag} L ${x + 30} ${y}`, 'load-wire')}
-    <text x="${x}" y="${y - 15}" text-anchor="middle" font-size="15">${resistorName(resistor.id)} · ${format(resistor.ohms)} Ω</text>
+    .map((offset, index) => `L ${offset} ${index % 2 === 0 ? -7 : 7}`).join(' ');
+  const diode = 'M-30 0H-10 M-10 -9L9 0 -10 9Z M9 -10V10 M9 0H30';
+  const paths = {
+    capacitor: 'M-30 0H-5 M-5 -12V12 M5 -12V12 M5 0H30',
+    diode,
+    led: diode + ' M0 -11l8 -8 m-4 0h4v4 M8 -11l8 -8 m-4 0h4v4',
+    switch: `M-30 0H-15 L15 ${part.on ? 0 : -10} M15 0H30`,
+    lamp: 'M-30 0H-12 M12 0H30 M-8 -8L8 8 M8 -8L-8 8 M-12 0a12 12 0 1 0 24 0a12 12 0 1 0 -24 0',
+  };
+  return `<g class="component" role="button" tabindex="0" data-component="${part.id}"
+    aria-label="Inspeccionar ${type.name} ${name}, ${detail}" style="color:${colorFor(part.id)}">
+    <title>${name} · ${format(part.drop)} V · ${format(part.current)} A · ${format(part.power)} W</title>
+    <rect x="${x - 56}" y="${y - 36}" width="112" height="54" rx="6"/>
+    <g transform="translate(${x} ${y}) scale(${part.reversed ? -1 : 1} 1)">
+      ${part.kind === 'led' && Math.abs(part.current) >= 1e-4 ? '<circle r="10" fill="currentColor" opacity=".35"/>' : ''}
+      ${wire(paths[part.kind] ?? `M-30 0 ${zigzag} L30 0`, 'load-wire')}
+    </g>
+    <text x="${x}" y="${y - (part.kind === 'led' ? 23 : 16)}" text-anchor="middle" font-size="15">${name} · ${detail}</text>
   </g>`;
 }
 
@@ -182,8 +231,8 @@ function drawDiagram() {
       const color = colorFor(resistor.id);
       const firstLeg = `M ${a} ${middle} V ${y} H ${x - 30}`;
       const lastLeg = `M ${x + 30} ${y} H ${b} V ${middle}`;
-      wiring.push(`<g style="color:${color}">${cable('in-'+resistor.id,'Entrada de '+resistorName(resistor.id),firstLeg,color)}${cable('out-'+resistor.id,'Salida de '+resistorName(resistor.id),lastLeg,color)}</g>`);
-      components.push(drawResistor(resistor, x, y));
+      wiring.push(`<g style="color:${color}">${cable('in-'+resistor.id,'Entrada de '+componentName(resistor),firstLeg,color)}${cable('out-'+resistor.id,'Salida de '+componentName(resistor),lastLeg,color)}</g>`);
+      components.push(drawComponent(resistor, x, y));
       const path = `M ${a} ${middle} V ${y} H ${b} V ${middle}`;
       return {
         resistorId:resistor.id, path, color: parallel ? color : mainColor, current: resistor.current, power: resistor.power,
@@ -234,7 +283,9 @@ function drawDiagram() {
     <g id="flow-paths" visibility="hidden" aria-hidden="true"></g>
     <g id="flow-dots" pointer-events="none" aria-hidden="true"></g>`;
   traceCable();
-  prepareMotion(closed && voltage > 0 ? segments : []);
+  const flows = segments.some(segment => segment.some(track => Math.abs(track.current) >= 1e-6));
+  if (result.totalCurrent < 0) segments.reverse();
+  prepareMotion(closed && flows ? segments : []);
   highlight();
 }
 
@@ -266,7 +317,7 @@ function prepareMotion(segments) {
       const path = get('path-' + id);
       return {
         path, dot: get('dot-' + id), badge: get('label-' + id), reading: get('reading-' + id), badgeWidth,
-        label, downstreamLabel, resistorX: track.resistorX,
+        label, downstreamLabel, resistorX: track.resistorX, current: track.current,
         cableId:track.cableId,resistorId:track.resistorId,junctionY: track.junctionY, badgeSpread: track.badgeSpread, length: path.getTotalLength(), start,
       };
     });
@@ -283,10 +334,10 @@ function paintFlow() {
   const time = phase % travelTime;
   for (const track of tracks) {
     const portion = (time - track.start) / track.duration;
-    const active = portion >= 0 && portion < 1;
+    const active = portion >= 0 && portion < 1 && Math.abs(track.current) >= 1e-6;
     track.dot.style.display = active ? '' : 'none';
     if (active) {
-      const point = track.path.getPointAtLength(portion * track.length);
+      const point = track.path.getPointAtLength((track.current < 0 ? 1 - portion : portion) * track.length);
       const leg=track.resistorId===undefined?track.cableId:(point.x<track.resistorX?'in-':'out-')+track.resistorId;
       track.dot.style.opacity=!cableKey||cableKey===leg?'1':'.18';
       if(track.badge)track.badge.style.visibility=!cableKey||cableKey===leg?'visible':'hidden';
@@ -331,9 +382,11 @@ function highlight() {
 }
 
 function refresh() {
-  result = solve(voltage, blocks, closed);
+  result = hasElectronics() ? solveElectronics(voltage, blocks, closed, storedVoltages) : solve(voltage, blocks, closed);
+  get('capacitor-controls').hidden = !hasCapacitor();
+  get('elapsed').textContent = `Tiempo simulado: ${format(elapsed)} s`;
   const loadCount = blocks.flat().length;
-  get('diagram-description').textContent = `${loadCount} ${loadCount === 1 ? 'resistor' : 'resistores'} · ${closed ? 'Circuito cerrado' : 'Circuito abierto'}`;
+  get('diagram-description').textContent = `${loadCount} ${loadCount === 1 ? 'componente' : 'componentes'} · ${closed ? 'Circuito cerrado' : 'Circuito abierto'}`;
   const status = get('status');
   status.textContent = !closed ? 'Sin corriente' : voltage > 0 ? 'Energizado' : 'Fuente a 0 V';
   status.classList.toggle('on', closed && voltage > 0);
@@ -367,9 +420,29 @@ function findResistor(id) {
   return blocks.flat().find(resistor => resistor.id === Number(id));
 }
 
-function addResistor() {
-  return { id: nextId++, ohms: 10 };
+function addComponent() {
+  const kind = get('component-type').value;
+  const type = componentTypes[kind];
+  const part = { id: nextId++ };
+  if (kind !== 'resistor') part.kind = kind;
+  if (type.field) part[type.field] = type.value;
+  if (kind === 'switch') part.on = true;
+  return part;
 }
+
+get('advance-charge').addEventListener('click', () => {
+  for (let step = 0; step < 100; step++) {
+    storedVoltages = solveElectronics(voltage, blocks, closed, storedVoltages, .001).nextVoltages;
+  }
+  elapsed += .1;
+  changes = true;
+  refresh();
+});
+get('reset-charge').addEventListener('click', () => {
+  storedVoltages.clear();
+  elapsed = 0;
+  refresh();
+});
 
 function topologyChanged() {
   changes = true;
@@ -383,37 +456,45 @@ get('reset').addEventListener('click', () => loadPreset(preset));
 get('voltage').addEventListener('input', event => setNumeric(event, value => { voltage = value; }));
 get('voltage').addEventListener('blur', event => restoreNumeric(event.target, voltage));
 get('resistors').addEventListener('input', event => {
-  const resistor = findResistor(event.target.dataset.ohms);
-  if (resistor) setNumeric(event, value => { resistor.ohms = value; });
+  const resistor = findResistor(event.target.dataset.value);
+  if (resistor) setNumeric(event, value => { resistor[typeFor(resistor).field] = value; });
 });
 get('resistors').addEventListener('focusout', event => {
-  const resistor = findResistor(event.target.dataset.ohms);
-  if (resistor) restoreNumeric(event.target, resistor.ohms);
+  const resistor = findResistor(event.target.dataset.value);
+  if (resistor) restoreNumeric(event.target, resistor[typeFor(resistor).field]);
 });
 get('resistors').addEventListener('click', event => {
-  const { remove, branch } = event.target.dataset;
+  const { remove, branch, toggle } = event.target.dataset;
+  if (toggle !== undefined) {
+    const part = findResistor(toggle);
+    if (part.kind === 'switch') part.on = !part.on;
+    else part.reversed = !part.reversed;
+    topologyChanged();
+    get('resistors').querySelector(`[data-toggle="${toggle}"]`)?.focus();
+  }
   if (remove !== undefined) {
     blocks = blocks.map(block => block.filter(resistor => resistor.id !== Number(remove))).filter(block => block.length);
+    storedVoltages.delete(Number(remove));
     if (selected === Number(remove)) selected = null;
     topologyChanged();
     get('resistors').querySelector('input')?.focus();
   }
   if (branch !== undefined) {
-    const resistor = addResistor();
+    const resistor = addComponent();
     blocks[Number(branch)].push(resistor);
     topologyChanged();
     get('res-' + resistor.id).focus();
   }
 });
 get('add-series').addEventListener('click', () => {
-  const resistor = addResistor();
+  const resistor = addComponent();
   blocks.push([resistor]);
   topologyChanged();
   get('res-' + resistor.id).focus();
 });
 get('add-parallel').addEventListener('click', () => {
-  const first = addResistor();
-  blocks.push([first, addResistor()]);
+  const first = addComponent();
+  blocks.push([first, addComponent()]);
   topologyChanged();
   get('res-' + first.id).focus();
 });

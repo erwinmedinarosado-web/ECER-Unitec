@@ -3,6 +3,7 @@ export const presets = {
   series: { voltage: 12, blocks: [[{id: 1, ohms: 2}], [{id: 2, ohms: 4}], [{id: 3, ohms: 6}]] },
   parallel: { voltage: 12, blocks: [[{id: 1, ohms: 6}, {id: 2, ohms: 12}, {id: 3, ohms: 24}]] },
   divider: { voltage: 9, blocks: [[{id: 1, ohms: 1000}], [{id: 2, ohms: 2000}]] },
+  rc: { voltage: 9, blocks: [[{id: 1, ohms: 100}], [{id: 2, kind: 'capacitor', microfarads: 10000}]] },
   custom: { voltage: 12, blocks: [[{id: 1, ohms: 10}]] },
 };
 
@@ -26,4 +27,78 @@ export function solve(voltage, blocks, closed) {
     });
   });
   return { equivalents, loadResistance, totalCurrent, totalPower: voltage * totalCurrent, groups, nodeVoltages };
+}
+
+// Each series block has one voltage across all its parallel components.
+const leakage = 1e-9;
+const capacitorResistance = 0.1;
+
+function componentModel(part, stored, dt) {
+  switch (part.kind) {
+    case 'capacitor': {
+      const farads = part.microfarads * 1e-6;
+      const conductance = 1 / (capacitorResistance + dt / farads);
+      return { conductance, offset: -conductance * stored };
+    }
+    case 'diode':
+    case 'led': {
+      const knee = part.reversed ? -part.forward : part.forward;
+      const slope = part.reversed ? -1 : 1;
+      return { conductance: leakage + (part.reversed ? 1 : 0),
+        offset: part.reversed ? -knee : 0, knee, slope };
+    }
+    case 'switch':
+      return { conductance: part.on ? 20 : leakage, offset: 0 };
+    default:
+      return { conductance: 1 / part.ohms, offset: 0 };
+  }
+}
+
+function blockModel(models) {
+  const changes = models.filter(model => model.knee !== undefined).sort((a,b) => a.knee - b.knee);
+  const baseG = models.reduce((sum, model) => sum + model.conductance, 0);
+  const baseOffset = models.reduce((sum, model) => sum + model.offset, 0);
+  return current => {
+    let conductance = baseG;
+    let offset = baseOffset;
+    for (const { knee, slope } of changes) {
+      if (current <= conductance * knee + offset) return (current - offset) / conductance;
+      conductance += slope;
+      offset -= slope * knee;
+    }
+    return (current - offset) / conductance;
+  };
+}
+
+export function solveElectronics(voltage, blocks, closed, storedVoltages, dt = 0) {
+  const models = blocks.map(block => block.map(part => componentModel(part, storedVoltages.get(part.id) ?? 0, dt)));
+  const dropsAt = models.map(blockModel);
+  let totalCurrent = 0;
+  if (closed) {
+    const circuitDrop = current => dropsAt.reduce((sum, drop) => sum + drop(current), 0);
+    let low = -1;
+    let high = 1;
+    while (circuitDrop(low) > voltage) low *= 2;
+    while (circuitDrop(high) < voltage) high *= 2;
+    for (let iteration = 0; iteration < 60; iteration++) {
+      const middle = (low + high) / 2;
+      if (circuitDrop(middle) < voltage) low = middle;
+      else high = middle;
+    }
+    totalCurrent = (low + high) / 2;
+  }
+  const drops = dropsAt.map(drop => drop(totalCurrent));
+  const nextVoltages = new Map();
+  const groups = blocks.map((block, index) => block.map((part, branch) => {
+    const drop = drops[index];
+    const model = models[index][branch];
+    const current = model.conductance * drop + model.offset +
+      (model.knee === undefined ? 0 : model.slope * Math.max(0, drop - model.knee));
+    if (part.kind === 'capacitor') nextVoltages.set(part.id, (storedVoltages.get(part.id) ?? 0) + dt * current / (part.microfarads * 1e-6));
+    return { ...part, drop, current, power: drop * current };
+  }));
+  const nodeVoltages = [voltage];
+  for (const drop of drops) nodeVoltages.push(nodeVoltages.at(-1) - drop);
+  if (closed) nodeVoltages[blocks.length] = 0;
+  return { totalCurrent, totalPower: voltage * totalCurrent, groups, nodeVoltages, nextVoltages };
 }
