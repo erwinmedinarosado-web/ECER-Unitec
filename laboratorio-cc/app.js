@@ -66,7 +66,7 @@ function componentRow(part) {
     ? `<div class="unit-input"><input id="res-${part.id}" data-value="${part.id}" aria-label="${name} · ${type.field === 'forward' ? 'Umbral de conducción (V)' : type.unit}" type="number" min="${type.min}" max="${type.max}" step="any" value="${part[type.field]}" inputmode="decimal"><span>${type.unit}</span></div>`
     : '';
   const control = part.kind === 'switch'
-    ? `<button id="res-${part.id}" data-toggle="${part.id}">${part.on ? 'Abrir' : 'Cerrar'} ${name}</button>`
+    ? `<button id="res-${part.id}" data-toggle="${part.id}" aria-label="${part.on ? 'Abrir' : 'Cerrar'} ${name}">${part.on ? 'Abrir' : 'Cerrar'} ${name}</button>`
     : part.kind === 'diode' || part.kind === 'led'
       ? `<button data-toggle="${part.id}" aria-label="Invertir ${name}" title="Invertir ${name}">${part.reversed ? '←' : '→'}</button>`
       : '';
