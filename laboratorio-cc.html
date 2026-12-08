@@ -8,7 +8,7 @@
   <title>Laboratorio de circuitos CA/CC · Academia Eléctrica</title>
   <link rel="stylesheet" href="accesibilidad.css">
   <link rel="stylesheet" href="interfaz-simple.css">
-  <link rel="stylesheet" href="laboratorio-cc/style.css?v=motores">
+  <link rel="stylesheet" href="laboratorio-cc/style.css?v=polaridad">
 </head>
 <body>
   <a class="skip-link" href="#contenido-principal">Saltar al contenido</a>
@@ -94,6 +94,9 @@
               <option value="motor">Motor</option>
             </select>
           </label>
+          <label id="new-orientation-row" class="component-picker" for="new-orientation" hidden>Dirección al añadir
+            <select id="new-orientation"></select>
+          </label>
           <div class="add-buttons">
             <button id="add-series">+ En serie</button>
             <button id="add-parallel">+ Grupo en paralelo</button>
@@ -123,6 +126,6 @@
     </div>
   </main>
   <script src="circuito-lab/pantalla.js"></script>
-  <script type="module" src="laboratorio-cc/app.js?v=motores"></script>
+  <script type="module" src="laboratorio-cc/app.js?v=polaridad"></script>
 </body>
 </html>

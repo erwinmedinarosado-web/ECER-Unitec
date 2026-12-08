@@ -96,6 +96,9 @@ html.panel-open { overflow: hidden; }
 .motor-row { flex-wrap: wrap; padding-bottom: 6px; }
 .motor-controls { display: flex; flex: 1 0 100%; gap: 8px; flex-wrap: wrap; }
 .motor-controls button { flex: 1; }
+.polarity-row { flex-wrap: wrap; padding-bottom: 8px; }
+.resistor-row .polarity-picker { display: grid; flex: 1 0 100%; gap: 4px; min-width: 0; font-size: .875rem; }
+#new-orientation-row[hidden] { display: none; }
 .remove { width: 40px; padding-inline: 0; font-size: 1rem; }
 .group { margin: 5px 0; padding: 4px 8px 6px; border: 1px solid var(--line); border-radius: 8px; }
 .group-title { color: var(--muted); font-size: .875rem; gap: 2px; }

@@ -18,6 +18,14 @@ const componentTypes = {
 };
 const typeFor = part => componentTypes[part.kind ?? 'resistor'];
 const componentName = part => typeFor(part).prefix + String(part.id).replace(/\d/g, digit => subscript[Number(digit)]);
+const hasPolarity = kind => kind === 'diode' || kind === 'led';
+const orientations = {
+  right: 'Hacia la derecha (A → K)',
+  left: 'Hacia la izquierda (K ← A)',
+};
+const orientationOptions = value => Object.entries(orientations).map(([key, label]) =>
+  `<option value="${key}" ${value === key ? 'selected' : ''}>${label}</option>`
+).join('');
 const colorFor = id => palette[(id - 1) % palette.length];
 const format = number => {
   if (Math.abs(number) < 1e-6) return '0';
@@ -76,18 +84,20 @@ function componentRow(part) {
     : '';
   const control = part.kind === 'switch'
     ? `<button id="res-${part.id}" data-toggle="${part.id}" aria-label="${part.on ? 'Abrir' : 'Cerrar'} ${name}">${part.on ? 'Abrir' : 'Cerrar'} ${name}</button>`
-    : part.kind === 'diode' || part.kind === 'led'
-      ? `<button data-toggle="${part.id}" aria-label="Invertir ${name}" title="Invertir ${name}">${part.reversed ? '←' : '→'}</button>`
-      : '';
+    : '';
+  const polarity = hasPolarity(part.kind) ? `<label class="polarity-picker">Dirección de ${name}
+    <select data-orientation="${part.id}">${orientationOptions(part.reversed ? 'left' : 'right')}</select>
+  </label>` : '';
   const motorControls = part.kind === 'motor' ? `<div class="motor-controls">
     <div class="unit-input"><input data-value="${part.id}" data-field="millihenries" aria-label="${name} · Inductancia del devanado (mH)" type="number" min=".01" max="1000" step="any" value="${part.millihenries}" inputmode="decimal"><span>mH</span></div>
     <button type="button" data-toggle="${part.id}" aria-pressed="${Boolean(part.stalled)}" aria-label="Rotor bloqueado · ${name}">${part.stalled ? 'Rotor bloqueado' : 'Rotor libre'}</button>
   </div>` : '';
-  return `<div class="resistor-row${part.kind === 'motor' ? ' motor-row' : ''}" data-reading="${part.id}">
+  return `<div class="resistor-row${part.kind === 'motor' ? ' motor-row' : ''}${polarity ? ' polarity-row' : ''}" data-reading="${part.id}">
     <label for="res-${part.id}" style="color:${colorFor(part.id)}" title="${type.name}">${name}</label>
     ${value}${control}
     <button class="remove" data-remove="${part.id}" aria-label="Quitar ${name}" ${blocks.flat().length === 1 ? 'disabled' : ''}>×</button>
     ${motorControls}
+    ${polarity}
   </div>`;
 }
 
@@ -199,7 +209,7 @@ function drawComponent(part, x, y) {
     motor: 'M-30 0H-12 M12 0H30 M-12 0a12 12 0 1 0 24 0a12 12 0 1 0 -24 0',
   };
   return `<g class="component" role="button" tabindex="0" data-component="${part.id}"
-    aria-label="Inspeccionar ${type.name} ${name}, ${detail}" style="color:${colorFor(part.id)}">
+    aria-label="Inspeccionar ${type.name} ${name}, ${detail}${hasPolarity(part.kind) ? ', ' + orientations[part.reversed ? 'left' : 'right'] : ''}" style="color:${colorFor(part.id)}">
     <title>${name} · ${format(part.drop)} V · ${format(part.current)} A · ${format(part.power)} W</title>
     <rect x="${x - 56}" y="${y - 36}" width="112" height="54" rx="6"/>
     <g transform="translate(${x} ${y}) scale(${part.reversed ? -1 : 1} 1)">
@@ -207,6 +217,8 @@ function drawComponent(part, x, y) {
       ${wire(paths[part.kind] ?? `M-30 0 ${zigzag} L30 0`, 'load-wire')}
       ${part.kind === 'motor' ? '<text x="0" y="4" text-anchor="middle" font-size="12">M</text>' : ''}
     </g>
+    ${hasPolarity(part.kind) ? `<text x="${x - 19}" y="${y + 13}" font-size="11" text-anchor="middle">${part.reversed ? 'K' : 'A'}</text>
+    <text x="${x + 19}" y="${y + 13}" font-size="11" text-anchor="middle">${part.reversed ? 'A' : 'K'}</text>` : ''}
     <text x="${x}" y="${y - (part.kind === 'led' ? 23 : 16)}" text-anchor="middle" font-size="15">${name} · ${detail}</text>
   </g>`;
 }
@@ -545,6 +557,7 @@ function addComponent() {
   if (type.field) part[type.field] = type.value;
   if (kind === 'switch') part.on = true;
   if (kind === 'motor') part.millihenries = 30;
+  if (hasPolarity(kind)) part.reversed = get('new-orientation').value === 'left';
   return part;
 }
 
@@ -580,6 +593,18 @@ get('source-mode').addEventListener('change', event => {
   phase = 0;
   refresh();
 });
+get('new-orientation').innerHTML = orientationOptions('right');
+get('component-type').addEventListener('change', event => {
+  get('new-orientation-row').hidden = !hasPolarity(event.target.value);
+});
+get('resistors').addEventListener('change', event => {
+  const part = findResistor(event.target.dataset.orientation);
+  if (!part || !hasPolarity(part.kind)) return;
+  part.reversed = event.target.value === 'left';
+  changes = true;
+  phase = 0;
+  refresh();
+});
 get('resistors').addEventListener('input', event => {
   const resistor = findResistor(event.target.dataset.value);
   if (resistor) setNumeric(event, value => { resistor[event.target.dataset.field ?? typeFor(resistor).field] = value; });
@@ -594,7 +619,6 @@ get('resistors').addEventListener('click', event => {
     const part = findResistor(toggle);
     if (part.kind === 'switch') part.on = !part.on;
     else if (part.kind === 'motor') part.stalled = !part.stalled;
-    else part.reversed = !part.reversed;
     topologyChanged();
     get('resistors').querySelector(`[data-toggle="${toggle}"]`)?.focus();
   }
