@@ -17,6 +17,7 @@ const componentTypes = {
   motor: { name: 'Motor', prefix: 'M', field: 'ohms', unit: 'Ω', value: 5, min: .1, max: 1e5 },
 };
 const typeFor = part => componentTypes[part.kind ?? 'resistor'];
+const isResistor = part => typeFor(part) === componentTypes.resistor;
 const componentName = part => typeFor(part).prefix + String(part.id).replace(/\d/g, digit => subscript[Number(digit)]);
 const hasPolarity = kind => kind === 'diode' || kind === 'led';
 const orientations = {
@@ -195,6 +196,7 @@ function wire(path, className = '') {
 function drawComponent(part, x, y) {
   const type = typeFor(part);
   const name = componentName(part);
+  const voltageDrop = isResistor(part) ? `${format(part.drop)} V${isAC() ? ' RMS' : ''}` : '';
   const detail = part.kind === 'motor' ? (part.stalled ? 'Bloqueado' : 'Libre')
     : type.field ? `${format(part[type.field])} ${type.unit}` : part.on ? 'Cerrado' : 'Abierto';
   const zigzag = [-24, -18, -12, -6, 0, 6, 12, 18, 24]
@@ -209,9 +211,9 @@ function drawComponent(part, x, y) {
     motor: 'M-30 0H-12 M12 0H30 M-12 0a12 12 0 1 0 24 0a12 12 0 1 0 -24 0',
   };
   return `<g class="component" role="button" tabindex="0" data-component="${part.id}"
-    aria-label="Inspeccionar ${type.name} ${name}, ${detail}${hasPolarity(part.kind) ? ', ' + orientations[part.reversed ? 'left' : 'right'] : ''}" style="color:${colorFor(part.id)}">
+    aria-label="Inspeccionar ${type.name} ${name}, ${detail}${voltageDrop ? ', caída de tensión/voltaje: ' + voltageDrop : ''}${hasPolarity(part.kind) ? ', ' + orientations[part.reversed ? 'left' : 'right'] : ''}" style="color:${colorFor(part.id)}">
     <title>${name} · ${format(part.drop)} V · ${format(part.current)} A · ${format(part.power)} W</title>
-    <rect x="${x - 56}" y="${y - 36}" width="112" height="54" rx="6"/>
+    <rect x="${x - 56}" y="${y - 36}" width="112" height="${voltageDrop ? 60 : 54}" rx="6"/>
     <g transform="translate(${x} ${y}) scale(${part.reversed ? -1 : 1} 1)">
       ${part.kind === 'led' && Math.abs(part.current) >= 1e-4 ? '<circle r="10" fill="currentColor" opacity=".35"/>' : ''}
       ${wire(paths[part.kind] ?? `M-30 0 ${zigzag} L30 0`, 'load-wire')}
@@ -220,6 +222,7 @@ function drawComponent(part, x, y) {
     ${hasPolarity(part.kind) ? `<text x="${x - 19}" y="${y + 13}" font-size="11" text-anchor="middle">${part.reversed ? 'K' : 'A'}</text>
     <text x="${x + 19}" y="${y + 13}" font-size="11" text-anchor="middle">${part.reversed ? 'A' : 'K'}</text>` : ''}
     <text x="${x}" y="${y - (part.kind === 'led' ? 23 : 16)}" text-anchor="middle" font-size="15">${name} · ${detail}</text>
+    ${voltageDrop ? `<text class="resistor-drop" x="${x}" y="${y + 20}" text-anchor="middle">ΔV = ${voltageDrop}</text>` : ''}
   </g>`;
 }
 
@@ -228,7 +231,8 @@ function drawDiagram() {
   const width = Math.max(700, blocks.length * 150 + 120);
   const center = width / 2;
   const middle = 159;
-  const bottom = blocks.some(block => block.length === 4) ? 330 : 304;
+  const maxBranches = Math.max(...blocks.map(block => block.length));
+  const bottom = maxBranches === 4 ? 355 : maxBranches === 3 ? 320 : 304;
   const left = 44;
   const right = width - left;
   const span = (width - 2 * left - 56) / blocks.length;
@@ -266,7 +270,7 @@ function drawDiagram() {
     }
     const branches = group.map((resistor, row) => {
       const lane = row - (group.length - 1) / 2;
-      const y = middle + lane * 68;
+      const y = middle + lane * 82;
       const color = colorFor(resistor.id);
       const firstLeg = `M ${a} ${middle} V ${y} H ${x - 30}`;
       const lastLeg = `M ${x + 30} ${y} H ${b} V ${middle}`;
@@ -276,6 +280,7 @@ function drawDiagram() {
       return {
         resistorId:resistor.id, path, color: parallel ? color : mainColor, current: resistor.current, power: resistor.power,
         volts, downstreamVolts, resistorX: x, junctionY: middle, badgeSpread: lane * 23,
+        dropLabelY: isResistor(resistor) ? y : undefined,
         forward: resistor.forward, reverse: resistor.reverse,
       };
     });
@@ -357,7 +362,7 @@ function prepareMotion(segments) {
       const path = get('path-' + id);
       return {
         path, dot: get('dot-' + id), badge: get('label-' + id), reading: get('reading-' + id), badgeWidth,
-        label, downstreamLabel, resistorX: track.resistorX, current: track.current,
+        label, downstreamLabel, resistorX: track.resistorX, dropLabelY: track.dropLabelY, current: track.current,
         forward: track.forward, reverse: track.reverse,
         cableId:track.cableId,resistorId:track.resistorId,junctionY: track.junctionY, badgeSpread: track.badgeSpread, length: path.getTotalLength(), start,
       };
@@ -395,7 +400,10 @@ function paintFlow() {
           : 0;
         const minX = track.badgeWidth / 2 + 4;
         const x = Math.max(minX, Math.min(diagram.viewBox.baseVal.width - minX, point.x));
-        track.badge.setAttribute('transform', `translate(${x - point.x},${24 + spacing})`);
+        const nearDropLabel = track.dropLabelY !== undefined && Math.abs(point.y - track.dropLabelY) < 1 &&
+          Math.abs(x - track.resistorX) < track.badgeWidth / 2 + 45;
+        const offset = nearDropLabel ? Math.max(38, 24 + spacing) : 24 + spacing;
+        track.badge.setAttribute('transform', `translate(${x - point.x},${offset})`);
       }
     }
   }
@@ -430,9 +438,12 @@ function refresh() {
   result = acCapture?.summary ?? (hasElectronics() ? solveElectronics(voltage, blocks, closed, storedVoltages) : solve(voltage, blocks, closed));
   get('frequency-row').hidden = !isAC();
   get('source-voltage-label').textContent = isAC() ? 'Tensión/voltaje eficaz (RMS)' : 'Tensión/voltaje de CC';
-  get('diagram-legend').textContent = isAC()
+  const legend = isAC()
     ? 'CA: A y V eficaces (RMS), W medios. La animación ilustra el sentido de la corriente. Consulta el osciloscopio para ver la señal.'
     : 'Tensión/voltaje respecto al terminal negativo (0 V). Los W indican la potencia de cada componente en su tramo y la potencia total en los tramos comunes.';
+  get('diagram-legend').textContent = blocks.some(block => block.some(isResistor))
+    ? 'ΔV indica la caída de tensión/voltaje entre los dos bornes del resistor. ' + legend
+    : legend;
   get('capacitor-controls').hidden = !hasCapacitor() || isAC();
   get('elapsed').textContent = `Tiempo simulado: ${format(elapsed)} s`;
   const loadCount = blocks.flat().length;

@@ -74,6 +74,7 @@ html.panel-open { overflow: hidden; }
 .component text, .source-label { font-weight: 700; }
 .junction { fill: #eff6ff; }
 .component text, .source-label { paint-order: stroke; stroke: #0b1423; stroke-width: 5px; stroke-linejoin: round; }
+.component .resistor-drop { font: 700 13px ui-monospace, monospace; }
 .current-badge rect { fill: #0b1423; stroke: currentColor; }
 .current-label { font: 700 14px ui-monospace, monospace; }
 .diagram-footer { padding: 12px 19px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: .875rem; }
