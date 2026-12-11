@@ -32,9 +32,15 @@ export function solve(voltage, blocks, closed) {
 // Each series block has one voltage across all its parallel components.
 const leakage = 1e-9;
 const capacitorResistance = 0.1;
+const wireResistance = 1e-7;
+
+export const hasDirectWirePath = blocks =>
+  blocks.length > 0 && blocks.every(block => block.some(part => part.kind === 'wire'));
 
 function componentModel(part, stored, dt, modelInductance) {
   switch (part.kind) {
+    case 'wire':
+      return { conductance: 1 / wireResistance, offset: 0 };
     case 'capacitor': {
       const farads = part.microfarads * 1e-6;
       const conductance = 1 / (capacitorResistance + dt / farads);

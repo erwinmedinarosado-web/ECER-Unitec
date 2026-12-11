@@ -1,5 +1,5 @@
-import { presets, solve, solveElectronics } from './engine.mjs?v=motores';
-import { captureAC, captureDC, readProbes, waveformStats, settlingCycles } from './scope.mjs?v=motores';
+import { presets, solve, solveElectronics, hasDirectWirePath } from './engine.mjs?v=cable';
+import { captureAC, captureDC, readProbes, waveformStats, settlingCycles } from './scope.mjs?v=cable';
 
 const get = id => document.getElementById(id);
 const palette = ['#5eead4', '#93c5fd', '#fda4af', '#fcd56c', '#c4b5fd', '#7dd3fc', '#bef264'];
@@ -9,6 +9,7 @@ const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
 const subscript = '₀₁₂₃₄₅₆₇₈₉';
 const componentTypes = {
   resistor: { name: 'Resistor', prefix: 'R', field: 'ohms', unit: 'Ω', value: 10, min: .01, max: 1e7 },
+  wire: { name: 'Cable' },
   capacitor: { name: 'Capacitor', prefix: 'C', field: 'microfarads', unit: 'µF', value: 10000, min: .01, max: 1e8 },
   diode: { name: 'Diodo', prefix: 'D', field: 'forward', unit: 'V', value: .7, min: .01, max: 20 },
   led: { name: 'LED', prefix: 'LED', field: 'forward', unit: 'V', value: 2, min: .01, max: 20 },
@@ -18,7 +19,8 @@ const componentTypes = {
 };
 const typeFor = part => componentTypes[part.kind ?? 'resistor'];
 const isResistor = part => typeFor(part) === componentTypes.resistor;
-const componentName = part => typeFor(part).prefix + String(part.id).replace(/\d/g, digit => subscript[Number(digit)]);
+const componentName = part => part.kind === 'wire' ? `Cable ${part.id}`
+  : typeFor(part).prefix + String(part.id).replace(/\d/g, digit => subscript[Number(digit)]);
 const hasPolarity = kind => kind === 'diode' || kind === 'led';
 const orientations = {
   right: 'Hacia la derecha (A → K)',
@@ -94,7 +96,9 @@ function componentRow(part) {
     <button type="button" data-toggle="${part.id}" aria-pressed="${Boolean(part.stalled)}" aria-label="Rotor bloqueado · ${name}">${part.stalled ? 'Rotor bloqueado' : 'Rotor libre'}</button>
   </div>` : '';
   return `<div class="resistor-row${part.kind === 'motor' ? ' motor-row' : ''}${polarity ? ' polarity-row' : ''}" data-reading="${part.id}">
-    <label for="res-${part.id}" style="color:${colorFor(part.id)}" title="${type.name}">${name}</label>
+    ${part.kind === 'wire'
+    ? `<span id="res-${part.id}" class="wire-name" tabindex="-1" style="color:${colorFor(part.id)}">${name}</span>`
+    : `<label for="res-${part.id}" style="color:${colorFor(part.id)}" title="${type.name}">${name}</label>`}
     ${value}${control}
     <button class="remove" data-remove="${part.id}" aria-label="Quitar ${name}" ${blocks.flat().length === 1 ? 'disabled' : ''}>×</button>
     ${motorControls}
@@ -106,9 +110,9 @@ function renderEditor() {
   let groupNumber = 0;
   get('resistors').innerHTML = blocks.map((block, index) => {
     const rows = block.map(componentRow).join('');
-    if (block.length === 1) return rows;
+    const title = block.length === 1 ? `Bloque ${index + 1}` : `Grupo en paralelo ${++groupNumber}`;
     return `<div class="group">
-      <div class="group-title"><span>Grupo en paralelo ${++groupNumber}</span><button data-branch="${index}" ${block.length >= 4 ? 'disabled' : ''}>+ Rama</button></div>
+      <div class="group-title"><span>${title}</span><button data-branch="${index}" aria-label="Añadir rama en paralelo al bloque ${index + 1}" ${block.length >= 4 ? 'disabled' : ''}>+ Rama</button></div>
       ${rows}
     </div>`;
   }).join('');
@@ -149,6 +153,9 @@ function renderSteps() {
   }
   if (hasMotor()) {
     steps.push(['Modelo del motor', 'El rotor bloqueado usa la resistencia del devanado. El rotor libre añade una carga equivalente de 3 veces esa resistencia. En CA se incluye la inductancia del devanado.']);
+  }
+  if (blocks.some(block => block.some(part => part.kind === 'wire'))) {
+    steps.push(['Trayecto de solo cable', 'La resistencia del cable se aproxima a cero. Una rama de cable en paralelo desvía la corriente y deja casi cero tensión/voltaje entre los extremos de ese bloque.']);
   }
   if (isAC() || hasElectronics()) {
     get('steps').innerHTML = steps.map(([title, expression]) => `<li><div><strong>${title}</strong><code>${expression}</code></div></li>`).join('');
@@ -197,12 +204,13 @@ function drawComponent(part, x, y) {
   const type = typeFor(part);
   const name = componentName(part);
   const voltageDrop = isResistor(part) ? `${format(part.drop)} V${isAC() ? ' RMS' : ''}` : '';
-  const detail = part.kind === 'motor' ? (part.stalled ? 'Bloqueado' : 'Libre')
+  const detail = part.kind === 'wire' ? '' : part.kind === 'motor' ? (part.stalled ? 'Bloqueado' : 'Libre')
     : type.field ? `${format(part[type.field])} ${type.unit}` : part.on ? 'Cerrado' : 'Abierto';
   const zigzag = [-24, -18, -12, -6, 0, 6, 12, 18, 24]
     .map((offset, index) => `L ${offset} ${index % 2 === 0 ? -7 : 7}`).join(' ');
   const diode = 'M-30 0H-10 M-10 -9L9 0 -10 9Z M9 -10V10 M9 0H30';
   const paths = {
+    wire: 'M-30 0H30',
     capacitor: 'M-30 0H-5 M-5 -12V12 M5 -12V12 M5 0H30',
     diode,
     led: diode + ' M0 -11l8 -8 m-4 0h4v4 M8 -11l8 -8 m-4 0h4v4',
@@ -211,7 +219,7 @@ function drawComponent(part, x, y) {
     motor: 'M-30 0H-12 M12 0H30 M-12 0a12 12 0 1 0 24 0a12 12 0 1 0 -24 0',
   };
   return `<g class="component" role="button" tabindex="0" data-component="${part.id}"
-    aria-label="Inspeccionar ${type.name} ${name}, ${detail}${voltageDrop ? ', caída de tensión/voltaje: ' + voltageDrop : ''}${hasPolarity(part.kind) ? ', ' + orientations[part.reversed ? 'left' : 'right'] : ''}" style="color:${colorFor(part.id)}">
+    aria-label="Inspeccionar ${part.kind === 'wire' ? name : type.name + ' ' + name + ', ' + detail}${voltageDrop ? ', caída de tensión/voltaje: ' + voltageDrop : ''}${hasPolarity(part.kind) ? ', ' + orientations[part.reversed ? 'left' : 'right'] : ''}" style="color:${colorFor(part.id)}">
     <title>${name} · ${format(part.drop)} V · ${format(part.current)} A · ${format(part.power)} W</title>
     <rect x="${x - 56}" y="${y - 36}" width="112" height="${voltageDrop ? 60 : 54}" rx="6"/>
     <g transform="translate(${x} ${y}) scale(${part.reversed ? -1 : 1} 1)">
@@ -221,7 +229,7 @@ function drawComponent(part, x, y) {
     </g>
     ${hasPolarity(part.kind) ? `<text x="${x - 19}" y="${y + 13}" font-size="11" text-anchor="middle">${part.reversed ? 'K' : 'A'}</text>
     <text x="${x + 19}" y="${y + 13}" font-size="11" text-anchor="middle">${part.reversed ? 'A' : 'K'}</text>` : ''}
-    <text x="${x}" y="${y - (part.kind === 'led' ? 23 : 16)}" text-anchor="middle" font-size="15">${name} · ${detail}</text>
+    <text x="${x}" y="${y - (part.kind === 'led' ? 23 : 16)}" text-anchor="middle" font-size="15">${name}${detail ? ' · ' + detail : ''}</text>
     ${voltageDrop ? `<text class="resistor-drop" x="${x}" y="${y + 20}" text-anchor="middle">ΔV = ${voltageDrop}</text>` : ''}
   </g>`;
 }
@@ -434,6 +442,8 @@ function highlight() {
 }
 
 function refresh() {
+  const shorted = hasDirectWirePath(blocks);
+  if (shorted) closed = false;
   acCapture = isAC() ? captureAC(voltage, frequency, blocks, closed) : null;
   result = acCapture?.summary ?? (hasElectronics() ? solveElectronics(voltage, blocks, closed, storedVoltages) : solve(voltage, blocks, closed));
   get('frequency-row').hidden = !isAC();
@@ -449,8 +459,11 @@ function refresh() {
   const loadCount = blocks.flat().length;
   get('diagram-description').textContent = `${loadCount} ${loadCount === 1 ? 'componente' : 'componentes'} · ${closed ? 'Circuito cerrado' : 'Circuito abierto'}`;
   const status = get('status');
-  status.textContent = !closed ? 'Sin corriente' : voltage > 0 ? 'Energizado' : 'Fuente a 0 V';
+  status.textContent = shorted ? 'Cortocircuito' : !closed ? 'Sin corriente' : voltage > 0 ? 'Energizado' : 'Fuente a 0 V';
   status.classList.toggle('on', closed && voltage > 0);
+  status.classList.toggle('shorted', shorted);
+  get('short-message').hidden = !shorted;
+  get('power').disabled = shorted;
   get('power').textContent = closed ? 'Abrir circuito' : 'Cerrar circuito';
   get('reset').disabled = !changes;
   get('labels').setAttribute('aria-pressed', String(showLabels));

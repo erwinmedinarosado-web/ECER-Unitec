@@ -44,6 +44,8 @@ select { width: 100%; padding-right: 30px; appearance: none; background-image: l
 .panel-header p { margin-top: 3px; font-size: .875rem; }
 .status { border: 1px solid #46536a; color: #c4d0df; border-radius: 50px; padding: 4px 10px; font-size: .8125rem; white-space: nowrap; }
 .status.on { color: #a2f5e8; border-color: #33736d; background: #15353a; }
+.status.shorted { color: #fecdd3; border-color: #9f4051; background: #422333; }
+.short-message { margin-top: 8px; color: #fecdd3; font-size: .875rem; }
 .status::before, .current-key { content: ""; display: inline-block; width: 7px; height: 7px; background: currentColor; border-radius: 100%; margin-right: 7px; vertical-align: 2px; }
 .diagram-wrap { background-color: #0b1423; background-image: radial-gradient(#2a3a52 1px, transparent 1px); background-size: 18px 18px; border-block: 1px solid var(--line); overflow-x: auto; }
 #diagram { display: block; width: 100%; height: auto; min-width: var(--diagram-min, 440px); }
@@ -92,6 +94,7 @@ html.panel-open { overflow: hidden; }
 .text-button { background: transparent; border-color: transparent; color: #a0f2e5; }
 .resistor-row { min-height: 40px; padding: 2px 0; }
 .resistor-row label { flex: 1; font-weight: 650; }
+.resistor-row .wire-name { flex: 1; font-weight: 650; }
 .resistor-row.selected { background: #233349; box-shadow: -6px 0 #233349, 6px 0 #233349; border-radius: 3px; }
 .resistor-row .unit-input { width: 96px; }
 .motor-row { flex-wrap: wrap; padding-bottom: 6px; }

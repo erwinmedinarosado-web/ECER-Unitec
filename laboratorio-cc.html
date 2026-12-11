@@ -8,7 +8,7 @@
   <title>Laboratorio de circuitos CA/CC · Academia Eléctrica</title>
   <link rel="stylesheet" href="accesibilidad.css">
   <link rel="stylesheet" href="interfaz-simple.css">
-  <link rel="stylesheet" href="laboratorio-cc/style.css?v=caida">
+  <link rel="stylesheet" href="laboratorio-cc/style.css?v=cable">
 </head>
 <body>
   <a class="skip-link" href="#contenido-principal">Saltar al contenido</a>
@@ -80,12 +80,14 @@
             <div class="unit-input"><input id="frequency" type="number" min="1" max="1000" step="any" value="60" inputmode="decimal"><span>Hz</span></div>
           </div>
           <button class="power" id="power">Abrir circuito</button>
+          <p id="short-message" class="short-message" hidden>El cableado conecta los dos bornes de la fuente. Retira un cable o añade una carga en serie para volver a cerrar el circuito.</p>
           <div class="separator"></div>
           <div class="resistance-header"><h3>Componentes</h3><button id="reset" class="text-button">Restablecer</button></div>
           <div id="resistors"></div>
           <label class="component-picker" for="component-type">Componente que quieres añadir
             <select id="component-type">
               <option value="resistor">Resistor</option>
+              <option value="wire">Solo cable</option>
               <option value="capacitor">Capacitor</option>
               <option value="diode">Diodo</option>
               <option value="led">LED</option>
@@ -126,6 +128,6 @@
     </div>
   </main>
   <script src="circuito-lab/pantalla.js"></script>
-  <script type="module" src="laboratorio-cc/app.js?v=caida"></script>
+  <script type="module" src="laboratorio-cc/app.js?v=cable"></script>
 </body>
 </html>

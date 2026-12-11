@@ -1,4 +1,4 @@
-import { solve, solveElectronics } from './engine.mjs?v=motores';
+import { solve, solveElectronics } from './engine.mjs?v=cable';
 
 const samplesPerCycle = 160;
 const warmupCycles = 24;
