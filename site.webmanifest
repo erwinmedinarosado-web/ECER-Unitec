@@ -1,0 +1,25 @@
+{
+  "id": "/",
+  "name": "Academia Eléctrica",
+  "short_name": "Academia Eléctrica",
+  "lang": "es-PR",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#0c2034",
+  "background_color": "#0c2034",
+  "icons": [
+    {
+      "src": "/academia-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/academia-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
