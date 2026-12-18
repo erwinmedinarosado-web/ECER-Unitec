@@ -1,0 +1,38 @@
+.diagram-zoom {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 12px;
+}
+.diagram-zoom button {
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 4px 10px;
+  font-variant-numeric: tabular-nums;
+}
+.diagram-zoom [data-zoom-out], .diagram-zoom [data-zoom-in] {
+  font-size: 1.25rem;
+  line-height: 1;
+}
+[data-zoom-viewport].diagram-is-zoomed {
+  display: block;
+  flex: none;
+  height: var(--zoom-viewport-height);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+[data-zoom-viewport].diagram-is-zoomed > #diagram {
+  display: block;
+  width: var(--zoom-width);
+  height: var(--zoom-height);
+  min-width: 0;
+  max-width: none;
+  margin-inline: auto;
+}
+
+.schematic.expanded-panel {
+  grid-template-rows: auto auto minmax(130px, 1fr) auto;
+}

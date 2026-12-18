@@ -9,7 +9,8 @@
   <link rel="stylesheet" href="accesibilidad.css">
   <link rel="stylesheet" href="interfaz-simple.css">
   <link rel="stylesheet" href="laboratorio-cc/style.css?v=cable">
-<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48"><link rel="apple-touch-icon" sizes="180x180" href="/academia-180.png"><link rel="manifest" href="/site.webmanifest"></head>
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48"><link rel="apple-touch-icon" sizes="180x180" href="/academia-180.png"><link rel="manifest" href="/site.webmanifest"><link rel="stylesheet" href="/circuito-lab/diagram-zoom.css">
+</head>
 <body>
   <a class="skip-link" href="#contenido-principal">Saltar al contenido</a>
   <header class="site-header"><a class="brand" href="index.html" aria-label="Academia Eléctrica, inicio"><span class="brand-symbol" aria-hidden="true">E</span><span class="brand-copy"><strong>Academia Eléctrica</strong><small>Ayudante de perito · Puerto Rico</small></span></a><nav class="site-nav" aria-label="Navegación principal"><a href="index.html">Simulador de examen de ayudante de perito</a><a href="circuitos.html">Simulador de circuitos</a><a href="laboratorio-cc.html" aria-current="page">Laboratorio de circuitos CA/CC</a><a href="index.html#estudio">Mi estudio</a><a href="repaso.html">Repaso</a><a href="practica.html">Hojas de práctica</a><a href="examenes.html">Fechas de exámenes</a><a href="originales.html">Originales</a><details class="resources-nav"><summary>Recursos</summary><div class="resources-menu"><a href="terminologia.html">Glosario técnico</a><a href="revision-profesional.html">Revisión profesional</a><a href="pruebas-usuarios.html">Pruebas con estudiantes</a><a href="index.html#recursos">Reportes y calidad del material</a></div></details></nav></header>
@@ -33,7 +34,12 @@
           <div><h2 id="schematic-heading">Diagrama del circuito</h2><p id="diagram-description"></p></div>
           <span class="status" id="status" role="status"></span>
         </div>
-        <div class="diagram-wrap" id="diagram-wrap"><svg id="diagram" role="group" aria-label="Esquema eléctrico interactivo"></svg></div>
+        <div class="diagram-zoom" role="group" aria-label="Zoom del diagrama">
+  <button type="button" data-zoom-out aria-label="Alejar" title="Alejar">−</button>
+  <button type="button" data-zoom-reset aria-label="Restablecer zoom al 100 %" title="Restablecer zoom">100 %</button>
+  <button type="button" data-zoom-in aria-label="Acercar" title="Acercar">+</button>
+</div>
+<div class="diagram-wrap" id="diagram-wrap" data-zoom-viewport><svg id="diagram" role="group" aria-label="Esquema eléctrico interactivo"></svg></div>
         <div class="diagram-footer">
           <span id="diagram-legend"><i class="current-key"></i> Tensión/voltaje respecto al terminal negativo (0 V). Los W indican la potencia de cada componente en su tramo y la potencia total en los tramos comunes.</span>
           <div class="actions">
@@ -129,5 +135,6 @@
   </main>
   <script src="circuito-lab/pantalla.js"></script>
   <script type="module" src="laboratorio-cc/app.js?v=cable"></script>
+<script src="/circuito-lab/diagram-zoom.js"></script>
 </body>
 </html>
