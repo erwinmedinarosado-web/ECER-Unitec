@@ -452,7 +452,7 @@ function updateDiagnostics(result){
  if(!diagnosticFocus)diagnosticKey=null;
  if(!reportActive)return;
  const critical=diagnosticIssues.filter(i=>i.severity==='fault').length,review=diagnosticIssues.length-critical;
- $('diagnosis-summary').innerHTML='<div class="diagnostic-heading"><strong>'+(critical?(fault?'Protección simulada activada':'Fallos que impiden energizar'):review?'Revisa el circuito':wires.length?'Sin anomalías detectadas':'Tablero sin cableado')+'</strong><span>'+critical+' fallos · '+review+' avisos</span></div><p>Evaluación didáctica del estado actual de los interruptores. No certifica una instalación real.</p>';
+ $('diagnosis-summary').innerHTML='<div class="diagnostic-heading"><strong>'+(critical?(fault?'Protección simulada activada':'Fallos que impiden energizar'):review?'Revisa el circuito':wires.length?'Sin anomalías detectadas':'Tablero sin cableado')+'</strong><span>'+critical+' '+(critical===1?'fallo':'fallos')+' · '+review+' '+(review===1?'aviso':'avisos')+'</span></div><p>Evaluación didáctica del estado actual de los interruptores. No certifica una instalación real.</p>';
  $('diagnosis-results').innerHTML=diagnosticIssues.map((issue,index)=>{
   const picked=diagnosticFocus===issue,boxes=[...new Set(issue.pins.map(ownerOf))],label=issue.severity==='fault'?'Fallo':'Aviso';
   return '<article class="diagnostic-item '+issue.severity+(picked?' focused':'')+'"><div><span class="diagnostic-level">'+label+'</span><strong>'+issue.message+'</strong><p>'+issue.guidance+'</p>'+(issue.indices.length?'<p class="diagnostic-refs">Conductores: '+issue.indices.map(i=>'C'+(i+1)).join(' · ')+'</p>':'')+'</div><div class="diagnostic-actions"><button type="button" data-diagnose="'+index+'" aria-pressed="'+picked+'">'+(picked?'Quitar resaltado':'Localizar en el panel')+'</button>'+boxes.map(b=>'<button type="button" data-diagnose-box="'+b+'">'+boxLabel(b)+'</button>').join('')+(issue.code==='open-wire'&&!live?'<button type="button" data-diagnose-edit="'+issue.indices[0]+'">Editar tramos</button>':'')+'</div></article>';
@@ -606,7 +606,7 @@ function render(){
  $('flow-controls').hidden=!labView;
  const meters=new Map(live&&labView?result.wireMeasurements().map((reading,index)=>[complete[index],reading]):[]);
  const flowing=[...meters].filter(([w,r])=>visibleWire(w)&&Number.isFinite(r.signedAmps)&&Math.abs(r.signedAmps)>1e-6&&(selected<0||w===tracedWire)).length;
- $('flow-status').textContent=live?(flowing?flowing+' conductor(es) con corriente':'Sin corriente calculada en la vista'):'Tablero apagado';
+ $('flow-status').textContent=live?(flowing?flowing+' '+(flowing===1?'conductor':'conductores')+' con corriente':'Sin corriente calculada en la vista'):'Tablero apagado';
  let markers='',topWire='',sectionTargets='',wireTargets='';
  let paths=wires.map((wire,j)=>{const [a,b,color,missing=[]]=wire;let col=displayColor(wire);
  const active=j===selected,problem=diagnosticFocus?.indices.includes(j);
