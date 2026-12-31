@@ -32,6 +32,11 @@ function allTerminals(){return terminals().concat(junctions)}
 try{
  const s=JSON.parse(localStorage.getItem('unitec-wall-v1'));
  if(s&&Array.isArray(s.wires)){
+  // Keep a one-time local recovery copy before the legacy section indices change.
+  if(s.wires.some(w=>Array.isArray(w)&&!w[4]?.v))try{
+   if(!localStorage.getItem('unitec-wall-v1-route-legacy-backup'))
+    localStorage.setItem('unitec-wall-v1-route-legacy-backup',JSON.stringify(s));
+  }catch{}
   for(const id of junctions)if(s.spliceStyles?.[id]==='lever')spliceStyles[id]='lever';
   // Preserve the independent splice terminals from earlier D and Z boxes.
   for(const id of lampIds){
@@ -39,7 +44,7 @@ try{
    if(lamp&&Object.hasOwn(lampTypes,lamp.type)&&validWatts(lamp.watts))lamps[id]={type:lamp.type,watts:lamp.watts};
   }
   const oldPins=['D.a','D.b','D.c','Z.a','Z.b','Z.c'];
-  const restored=s.wires.filter(Array.isArray).map(([a,b,color,missing])=>{
+  const restored=s.wires.filter(Array.isArray).map(([a,b,color,missing,route])=>{
    const ends=[a,b].map(pin=>{
     const index=oldPins.indexOf(pin);
     if(index<0)return pin;
@@ -47,7 +52,7 @@ try{
     
     return point;
    });
-   return [...ends,color,missing];
+   return [...ends,color,missing,route];
   });
   for(const id of Object.keys(defaultSwitchTypes))if(Object.hasOwn(switchSpecs,s.switchTypes?.[id]))setSwitchType(id,s.switchTypes[id]);
   for(const d of deviceList){
@@ -63,11 +68,11 @@ try{
    if(!attached.length)continue;
    const ends=attached.map(([a,b])=>a===id?b:a);
    const anchor=ends.find(end=>allowed.includes(end))||ends[0];
-   migrated=migrated.map(([a,b,color,missing])=>[a===id?anchor:a,b===id?anchor:b,color,missing]).filter(([a,b])=>a!==b);
+   migrated=migrated.map(([a,b,color,missing,route])=>[a===id?anchor:a,b===id?anchor:b,color,missing,route]).filter(([a,b])=>a!==b);
   }
-  wires=migrated.filter(([a,b])=>allowed.includes(a)&&allowed.includes(b)).map(([a,b,color,missing])=>[
+  wires=migrated.filter(([a,b])=>allowed.includes(a)&&allowed.includes(b)).map(([a,b,color,missing,route])=>[
    a,b,Object.hasOwn(wireColors,color)?color:'auto',
-   Array.isArray(missing)?[...new Set(missing.filter(i=>Number.isInteger(i)&&i>=0&&i<5))]:[],
+   Array.isArray(missing)?[...new Set(missing.filter(i=>Number.isInteger(i)&&i>=0))]:[],route
   ]);
   switches={...switches,...s.switches};
   if(Object.hasOwn(wireColors,s.selectedColor))selectedColor=s.selectedColor;
@@ -135,6 +140,7 @@ for(const d of deviceList){
 const pos=Object.fromEntries(slots.map(({id,x,y})=>[id,[x,y+10]]));
 // The lower panel entry crosses the gap at the upper left side of box W.
 const lowerEntryY=boxes.get('W').y+39;
+const router=WiringRouter.create(rows,boxes,ownerOf,lowerEntryY);
 let tracedWire=null;
 let labView=true,flowPaused=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
 $('panel-view').onchange=()=>{labView=$('panel-view').value==='lab';render()};
@@ -144,38 +150,11 @@ const connectedWires=()=>wires.filter(wire=>!wire[3]?.length);
 const pathData=points=>points.map(([x,y],i)=>(i?'L':'M')+x+' '+y).join(' ');
 const sectionEditor=$('wire-sections');
 $('wire-route').onchange=()=>{tracedWire=wires[Number($('wire-route').value)]||null;render()};
-function conductorSections(a,b,index){
- const start=ownerOf(a),finish=ownerOf(b);
- const other=start==='P'?finish:start;
- const lower=(start==='P'||finish==='P')&&boxes.get(other)?.r===2;
- const entry=lower?'W':'1';
- // Parallel tracks stay within the 20-unit bore of each conduit.
- const lane=wires.length>1?-7.2+14.4*index/(wires.length-1):0;
- const hub=id=>{const box=boxes.get(id);return id==='P'?[147+lane,(lower?lowerEntryY:185)+lane]:[box.x+145+lane,box.y+134+lane]};
- function lead(end){
-  const [x,y]=pos[end],id=ownerOf(end),[hx,hy]=hub(id);
-  return [[x,y],[x,hy],[hx,hy]];
- }
- const from=start==='P'?entry:start,to=finish==='P'?entry:finish;
- const entryBend=[hub(entry)[0],hub('P')[1]];
- const sections=[{label:'Desde '+a,points:lead(a)}];
- const link=(label,points)=>sections.push({label,points});
- if(start!==finish){
-  if(start==='P')link('Entrada del panel a '+entry,[hub('P'),entryBend,hub(entry)]);
-  // Use the upper box's column for the vertical leg in either direction.
-  const f=boxes.get(from),t=boxes.get(to);
-  const corner=f.r<=t.r?rows[t.r][f.c]:rows[f.r][t.c];
-  if(from!==corner)link(from+' a '+corner,[hub(from),hub(corner)]);
-  if(corner!==to)link(corner+' a '+to,[hub(corner),hub(to)]);
-  if(finish==='P')link('Entrada de '+entry+' al panel',[hub(entry),entryBend,hub('P')]);
- }
- sections.push({label:'Hasta '+b,points:lead(b).reverse()});
- return sections;
-}
+function conductorSections(wire){return router.sections(wire,pos)}
 
 function toggleSection(index){
  if(live||!tracedWire||!wires.includes(tracedWire))return;
- const sections=conductorSections(...tracedWire.slice(0,2),wires.indexOf(tracedWire));
+ const sections=conductorSections(tracedWire);
  if(!sections[index])return;
  const missing=new Set(tracedWire[3]);
  const install=missing.delete(index);
@@ -355,6 +334,7 @@ function boxGround(id,x,y){
  return '<g class="terminal" tabindex="0" role="button" data-pin="'+k+'" aria-label="'+name(k)+'"><title>'+name(k)+'</title>'+rect(x-22,y-12,45,25,'transparent')+'<circle cx="'+x+'" cy="'+y+'" r="10" fill="url(#steel)"/><circle class="dot" cx="'+x+'" cy="'+y+'" r="7.5" fill="#328751" stroke="'+(pick===k?'#c9ff76':'#96dda6')+'"/><path d="M'+(x-4)+' '+(y+3)+'l8 -6" stroke="#123b25" stroke-width="2"/>'+txt(x+13,y+4,'⏚',13,'#baf3bf')+'</g>';
 }
 function render(){
+ router.prepare(wires);
  const complete=connectedWires();
  const result=solve(complete,switches,junctions,lamps);
  if(live&&result.faults.length){live=false;fault=result.faults.join(' ');feedback='Tablero desenergizado por la protección simulada.'}
@@ -422,7 +402,7 @@ function render(){
  const spliceCounts=new Map();
  let groundPins='';
  for(const [id,box] of boxes)groundPins+=boxGround(id,box.x+184,box.y+183);
- const routes=wires.map(([a,b],index)=>conductorSections(a,b,index));
+ const routes=wires.map(conductorSections);
  for(const [index,[origin,destination,,missing=[]]] of wires.entries()){
   if(slotById.has(origin)&&!missing.includes(0))spliceCounts.set(origin,(spliceCounts.get(origin)||0)+1);
   if(slotById.has(destination)&&!missing.includes(routes[index].length-1))spliceCounts.set(destination,(spliceCounts.get(destination)||0)+1);
@@ -503,9 +483,10 @@ function pair(a,b){
  else{
   tracedWire=[a,b,selectedColor];
   wires.push(tracedWire);
+  router.prepare(wires);
   fault='';
   if($('start-by-section').checked){
-   const sections=conductorSections(a,b,wires.length-1);
+   const sections=conductorSections(tracedWire);
    tracedWire[3]=sections.slice(1).map((_,index)=>index+1);
    sectionEditor.open=true;
    feedback='Primer tramo instalado. Añade los tramos restantes para conectar los dos terminales.';
