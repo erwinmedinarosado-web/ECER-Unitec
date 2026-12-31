@@ -206,9 +206,19 @@ for(const [id,set] of [['filter-color',v=>filterColor=v],['filter-conduit',v=>fi
 }
 $('reset-filters').onclick=()=>{resetFilters();tracedWire=null;render()};
 
-let labView=true,flowPaused=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+let labView=true,flowSpeed=1,flowValues=true,flowPaused=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
 $('panel-view').onchange=()=>{labView=$('panel-view').value==='lab';render()};
-$('flow-pause').onclick=()=>{flowPaused=!flowPaused;render()};
+function syncFlowControls(){
+ const svg=$('diagram');
+ $('flow-controls').hidden=!labView;
+ $('flow-pause').textContent=flowPaused?'Reanudar animación':'Pausar animación';
+ $('flow-pause').setAttribute('aria-pressed',String(flowPaused));
+ $('flow-speed').value=String(flowSpeed);$('flow-values').checked=flowValues;
+ if(flowPaused)svg.pauseAnimations?.();else svg.unpauseAnimations?.();
+}
+$('flow-pause').onclick=()=>{flowPaused=!flowPaused;syncFlowControls()};
+$('flow-speed').onchange=e=>{flowSpeed=Number(e.target.value);render()};
+$('flow-values').onchange=e=>{flowValues=e.target.checked;render()};
 const meterNumber=value=>value===null?'—':Number(value.toFixed(3)).toLocaleString('es-PR',{maximumFractionDigits:3});
 const connectedWires=()=>wires.filter(wire=>!wire[3]?.length);
 const pathData=points=>points.map(([x,y],i)=>(i?'L':'M')+x+' '+y).join(' ');
@@ -593,10 +603,10 @@ function render(){
   return '<button type="button" data-section="'+index+'" '+(live?'disabled':'')+'>'+action+' tramo '+(index+1)+' · '+label+'</button>';
  }).join('');
  $('flow-note').hidden=!labView;
- $('flow-pause').hidden=!labView;
- $('flow-pause').textContent=flowPaused?'Reanudar animación':'Pausar animación';
- $('flow-pause').setAttribute('aria-pressed',String(flowPaused));
+ $('flow-controls').hidden=!labView;
  const meters=new Map(live&&labView?result.wireMeasurements().map((reading,index)=>[complete[index],reading]):[]);
+ const flowing=[...meters].filter(([w,r])=>visibleWire(w)&&Number.isFinite(r.signedAmps)&&Math.abs(r.signedAmps)>1e-6&&(selected<0||w===tracedWire)).length;
+ $('flow-status').textContent=live?(flowing?flowing+' conductor(es) con corriente':'Sin corriente calculada en la vista'):'Tablero apagado';
  let markers='',topWire='',sectionTargets='',wireTargets='';
  let paths=wires.map((wire,j)=>{const [a,b,color,missing=[]]=wire;let col=displayColor(wire);
  const active=j===selected,problem=diagnosticFocus?.indices.includes(j);
@@ -616,28 +626,28 @@ function render(){
   }).join('');
  }
  if(labView&&!missing.length&&(active||selected<0&&meters.get(wire)?.amps>0.000001)){
-  const reading=meters.get(wire)||{amps:0,voltage:0,watts:0};
+  const reading=meters.get(wire)||{amps:0,voltage:0,watts:0,signedAmps:0};
   const label='C'+(j+1)+' · '+meterNumber(reading.amps)+' A · '+meterNumber(reading.voltage)+' V · '+meterNumber(reading.watts)+' W';
-  let lengths=pts.slice(1).map(([x,y],i)=>Math.hypot(x-pts[i][0],y-pts[i][1]));
-  let length=lengths.reduce((sum,n)=>sum+n,0);
-  const travel=live&&reading.amps>0.000001&&!flowPaused&&length>0;
-  let loc=pts[0],distance=length*(.3+.1*(j%5));
-  for(let i=0;i<lengths.length;i++){
-   if(distance<=lengths[i]&&lengths[i]){let t=distance/lengths[i];loc=pts[i].map((n,k)=>n+(pts[i+1][k]-n)*t);break}
-   distance-=lengths[i];
-  }
+  const length=pts.slice(1).reduce((sum,[x,y],i)=>sum+Math.hypot(x-pts[i][0],y-pts[i][1]),0);
+  const flow=live?CurrentFlow.markers(length,reading.signedAmps,{speed:flowSpeed}):[];
   const width=label.length*6.5+12,offset=(j%2?-1:1)*(16+12*(j%3));
-  const badgeX=ownerOf(a)==='P'||ownerOf(b)==='P'?Math.max(-width/2,-100): -width/2;
-  markers+='<g pointer-events="none" '+(travel?'':'transform="translate('+loc.join(' ')+')"')+'><title>'+label+'</title>'+
-   (travel?'<animateMotion path="'+path+'" dur="'+Math.max(3,Math.min(14,length/55))+'s" begin="-'+(j%7)+'s" repeatCount="indefinite" calcMode="linear" keyPoints="0;1;0" keyTimes="0;0.5;1"/>':'')+
-   '<circle r="4.5" fill="'+col+'" stroke="white" stroke-width="1.8"/>'+
-   rect(badgeX,offset-9,width,18,'#152532','#94aeb7',4)+txt(badgeX+width/2,offset+4,label,11,'#fff','middle',600)+'</g>';
+  const badgeX=ownerOf(a)==='P'||ownerOf(b)==='P'?Math.max(-width/2,-100):-width/2;
+  const badge=rect(badgeX,offset-9,width,18,'#152532','#94aeb7',4)+txt(badgeX+width/2,offset+4,label,11,'#fff','middle',600);
+  if(flow.length)for(const marker of flow){
+   const points=marker.points.map(n=>n.toFixed(4)).join(';');
+   markers+='<g data-flow-wire="'+j+'" data-flow-direction="'+(reading.signedAmps>0?'forward':'reverse')+'" pointer-events="none"><title>'+label+'</title>'+
+    '<animateMotion path="'+path+'" dur="'+marker.duration+'s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="'+points+'" keyTimes="0;0.5;1"/>'+
+    '<circle r="5" fill="'+col+'" stroke="white" stroke-width="1.8"/>'+(flowValues&&marker.label?badge:'')+'</g>';
+  }else if(active&&flowValues){
+   const loc=CurrentFlow.along(pts,.5);
+   markers+='<g pointer-events="none" transform="translate('+loc.join(' ')+')"><title>'+label+'</title>'+badge+'</g>';
+  }
  }
  const line='<g pointer-events="none" opacity="'+(problem||selected<0||active?1:.16)+'"><title>C'+(j+1)+' · '+name(a)+' → '+name(b)+'</title>'+(problem?'<path class="diagnostic-path" d="'+path+'" fill="none" stroke="'+(diagnosticFocus.severity==='fault'?'#ff8e7c':'#ffdc80')+'" stroke-width="9" stroke-linecap="round"/>':'')+'<path d="'+path+'" fill="none" stroke="'+(active?'#fff':'#768491')+'" stroke-width="'+(active?6:3.6)+'"/><path d="'+path+'" fill="none" stroke="'+col+'" stroke-width="'+(active?4:2.2)+'" stroke-linejoin="round"/>'+(active&&!labView?'<path class="wire-trace" d="'+path+'" fill="none" stroke="'+(color==='blanco'?'#263844':'#fff')+'" stroke-width="1.6" stroke-dasharray="5 13"/>':'')+'</g>';
  if(active||problem){topWire+=line;return ''}
  return line}).join('');
  svg.innerHTML=base+paths+topWire+markers+wireTargets+sectionTargets+'<g id="wire-preview-layer" pointer-events="none"></g>'+controls+pins;
- decorateTerminals(svg);
+ decorateTerminals(svg);syncFlowControls();
  previewKey='';$('placement-preview').textContent='';
  
  $('power').textContent=live?'Desenergizar':'Energizar tablero';$('powerState').textContent=live?'ACTIVA':'APAGADA';$('powerState').style.background=live?'#c8ef9d':'#edf0eb';

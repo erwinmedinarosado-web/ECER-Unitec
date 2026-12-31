@@ -306,3 +306,10 @@ html.panel-open{overflow:hidden}
 #diagram .diagnostic-pin .dot{stroke:#ffbf73!important;stroke-width:5!important}
 #diagram .diagnostic-path{opacity:.95}
 @media(max-width:600px){#diagnosis-results{max-height:15rem}#diagnosis .diagnostic-actions button{min-height:44px}}
+
+.flow-controls{display:flex;align-items:end;flex-wrap:wrap;gap:.55rem .8rem;border-left:1px solid #c1cdd3;padding-left:.8rem}
+.flow-controls[hidden]{display:none}
+.flow-controls .flow-values{display:flex;align-items:center;gap:.35rem;min-height:44px;font-weight:550}
+.flow-controls input[type=checkbox]{width:1.1rem;height:1.1rem;accent-color:#41758b}
+#flow-status{font-size:.8rem;align-self:center;color:inherit}
+@media(max-width:600px){.flow-controls{border-left:0;border-top:1px solid #c1cdd3;padding:.5rem 0 0;width:100%}}

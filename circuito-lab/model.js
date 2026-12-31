@@ -127,12 +127,12 @@ function solve(wires,switches,junctions=[],lamps={}){
   }
   return wires.map(([a,b],i)=>{
    const voltage=read(a,'P.N'),left=side(a,i);
-   let amps=null;
+   let amps=null,signedAmps=null;
    if(!left.visited.has(b)){
     const isolated=left.source?side(b,i):left;
-    if(!isolated.source)amps=Math.abs(isolated.current);
+    if(!isolated.source){signedAmps=(left.source?1:-1)*isolated.current;amps=Math.abs(signedAmps)}
    }
-   return {amps,voltage,watts:amps===null||voltage===null?null:amps*voltage};
+   return {amps,signedAmps,voltage,watts:amps===null||voltage===null?null:amps*voltage};
   });
  }
  return {readings,read,wireMeasurements,faults:[...new Set(faults)],warnings,diagnostics,contacts};
