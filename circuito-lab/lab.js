@@ -503,13 +503,14 @@ function pair(a,b){
  else if(mode==='meter'){meterPair=[a,b];feedback='Lectura entre '+name(a)+' y '+name(b)+'.'}
  else if(live){feedback='Desenergiza antes de editar.'}
  else{
-  redoStack=[];tracedWire=[a,b,selectedColor];
-  wires.push(tracedWire);
+  redoStack=[];const installed=[a,b,selectedColor];
+  wires.push(installed);
   router.prepare(wires);
   fault='';
+  tracedWire=sectionEditor.open||$('start-by-section').checked?installed:null;
   if($('start-by-section').checked){
-   const sections=conductorSections(tracedWire);
-   tracedWire[3]=sections.slice(1).map((_,index)=>index+1);
+   const sections=conductorSections(installed);
+   installed[3]=sections.slice(1).map((_,index)=>index+1);
    sectionEditor.open=true;
    feedback='Primer tramo instalado. Añade los tramos restantes para conectar los dos terminales.';
   }else feedback='Conductor instalado entre '+name(a)+' y '+name(b)+'.';
@@ -641,7 +642,7 @@ $('first').onchange=()=>{pick=$('first').value||null;render();if(pick&&$('second
 for(let m of ['wire','meter'])$(m).onclick=()=>{mode=m;pick=null;meterPair=null;$('second').value='';render()};
 $('power').onclick=()=>{live=!live;reportActive=live;pick=null;fault='';feedback=live?'Tablero energizado. Acciona un interruptor o mide entre dos terminales.':'Tablero desenergizado. Puedes editar los conductores.';render()};
 $('undo').onclick=()=>{if(!live&&wires.length){redoStack.push(wires.pop());pick=null;feedback='Último conductor retirado.';render()}};
-$('redo').onclick=()=>{if(!live&&redoStack.length){tracedWire=redoStack.pop();wires.push(tracedWire);pick=null;feedback='Conductor restaurado.';render()}};
+$('redo').onclick=()=>{if(!live&&redoStack.length){const restored=redoStack.pop();wires.push(restored);tracedWire=sectionEditor.open?restored:null;pick=null;feedback='Conductor restaurado.';render()}};
 $('entries').onchange=e=>{
  if(live||e.target.dataset.color===undefined||!Object.hasOwn(wireColors,e.target.value))return;
  const index=Number(e.target.dataset.color);

@@ -167,3 +167,19 @@ html.panel-open{overflow:hidden}
 @media(max-width:720px){
  .placement-line .installation-power{margin-left:0;flex:1 1 auto;justify-content:space-between}
 }
+/* Keep the installed board visible, especially when fullscreen. */
+.board .bar .diagram-zoom{display:flex;align-items:center;justify-content:center;gap:6px;background:transparent;border:0;padding:0;margin-left:auto}
+.board .bar .diagram-zoom button{min-height:40px;padding:7px 11px}
+.advanced-controls{display:flex;align-items:flex-start;flex-wrap:wrap;gap:0;background:#192c3d;border-bottom:1px solid #455970}
+.advanced-controls>details{min-width:0;flex:1 1 auto;margin:0;padding:0;border:0;background:transparent;border-radius:0;box-shadow:none}
+.advanced-controls>details:not([open])+details:not([open]){border-left:1px solid #455970}
+.advanced-controls>details[open]{flex:1 0 100%;border-bottom:1px solid #455970}
+.advanced-controls>details>summary{min-height:38px;padding:9px 14px;font-size:.84rem;color:#dce8f2}
+.advanced-controls .terminal-fallback .form{padding:0 14px 10px}
+.advanced-controls .wire-sections>p,.advanced-controls .wire-sections>.section-start,.advanced-controls .wire-sections>.section-options{margin:0 14px 7px}
+@media(max-width:720px){
+ .advanced-controls>details{flex:1 1 auto}
+ .advanced-controls>details>summary{padding:8px 9px;font-size:.79rem}
+ .advanced-controls>details:not([open])+details:not([open]){border-left:0}
+ .board .bar .diagram-zoom{margin-left:0}
+}
