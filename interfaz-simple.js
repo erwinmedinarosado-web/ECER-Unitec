@@ -6,6 +6,7 @@ function updateStartAction(){
  $('start').textContent=canResume?'Comenzar otro examen':'Comenzar examen';
  const saved=readStore(ATTEMPT_KEY,null);
  $('resume').textContent=saved&&saved.kind!=='exam'?'Continuar práctica':'Continuar examen';
+ if(typeof window.refreshPremiumStudy==='function')window.refreshPremiumStudy();
 }
 function updateSimpleNavigation(view){
  const hash=view==='study'?'#estudio':view==='resources'?'#recursos':'';
@@ -15,6 +16,8 @@ function updateSimpleNavigation(view){
    !['resources'].includes(view)&&link.getAttribute('href')==='index.html';
   if(selected)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');
  }
+ if(view==='exam'&&window.matchMedia('(min-width:950px)').matches)$('questionNavigator').open=true;
+ if(view==='results'&&typeof window.renderPremiumResults==='function')window.renderPremiumResults();
 }
 function openSimpleDestination(hash){
  if(active){announce('Guarda y sal del intento para abrir otra sección.');return false}
