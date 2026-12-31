@@ -23,7 +23,7 @@ function createBoxInspector(ctx){
  function refresh(){
   if(!dialog.open)return;
   const {wires,pick,meterPair,live,mode,selectedColor}=state(),active=document.activeElement;
-  const focusWire=active?.dataset.wireIndex,focusPin=active?.closest('[data-pin]')?.dataset.pin,focusList=active?.dataset.inspectTerminal,focusSplice=active?.dataset.inspectSplice,focusSwitch=active?.closest('[data-switch]')?.dataset.switch;
+  const focusPort=active?.dataset.inspectPort,focusPortTerminal=active?.dataset.portTerminal,focusSize=active?.dataset.inspectSpliceSize,focusWire=active?.dataset.wireIndex,focusPin=active?.closest('[data-pin]')?.dataset.pin,focusList=active?.dataset.inspectTerminal,focusSplice=active?.dataset.inspectSplice,focusSwitch=active?.closest('[data-switch]')?.dataset.switch;
   const box=ctx.boxes.get(current);
   svg.dataset.panel=String(current==='P');
   svg.setAttribute('viewBox',box?[box.x-12,box.y-12,246,224].join(' '):'3 41 187 530');
@@ -57,18 +57,28 @@ function createBoxInspector(ctx){
   el('inspect-color').value=selectedColor;el('inspect-color').disabled=live||mode!=='wire';
   el('inspect-power-state').textContent=live?'Activa':'Apagada';el('inspect-power-state').classList.toggle('live',live);
   el('inspect-power').textContent=live?'Desenergizar':'Energizar';
-  el('inspect-selection').textContent=el('selection').textContent;el('inspect-reading').textContent=el('meterValue').textContent;
+  el('inspect-selection').textContent=el('selection').textContent;el('inspect-feedback').textContent=ctx.feedback();el('inspect-reading').textContent=el('meterValue').textContent;
   el('inspect-cancel').disabled=!pick&&!meterPair;
   const terminals=ctx.terminals().filter(isHere);
   el('inspect-terminals').innerHTML=terminals.map(k=>{
-   const attached=wires.filter(w=>w[0]===k&&!w[3]?.includes(0)||w[1]===k&&!w[3]?.includes(w[4]?.nodes.length??1));
-   const dots=attached.slice(0,6).map(w=>'<i class="inspect-wire-dot" style="background:'+esc(ctx.color(w))+'"></i>').join('');
-   const label=terminalLabel(k);
-   let configurator=ctx.isSplice(k)?'<label class="inspect-splice">Conector <select data-inspect-splice="'+esc(k)+'" aria-label="Conector '+esc(k)+'" '+(live?'disabled':'')+'><option value="cap" '+(ctx.spliceType(k)==='cap'?'selected':'')+'>Capuchón</option><option value="lever" '+(ctx.spliceType(k)==='lever'?'selected':'')+'>Palanca (WAGO)</option></select></label>':'';
-   return '<div class="inspect-terminal-row"><button type="button" data-inspect-terminal="'+esc(k)+'" aria-pressed="'+(pick===k)+'" aria-label="'+esc(ctx.name(k))+' · '+attached.length+' conductores conectados"><span>'+esc(label)+'</span><span class="wire-count">'+dots+attached.length+'</span></button>'+configurator+'</div>';
+   const summary=ctx.portSummary(k);
+   const dots=summary.slots.filter(s=>s.installed).slice(0,6).map(s=>'<i class="inspect-wire-dot" style="background:'+esc(s.color)+'"></i>').join('');
+   const connected=summary.slots.filter(s=>s.installed).length,label=terminalLabel(k);
+   const config=ctx.isSplice(k)?'<label class="inspect-splice">Conector <select data-inspect-splice="'+esc(k)+'" aria-label="Conector '+esc(k)+'" '+(live?'disabled':'')+'><option value="cap" '+(ctx.spliceType(k)==='cap'?'selected':'')+'>Capuchón</option><option value="lever" '+(ctx.spliceType(k)==='lever'?'selected':'')+'>Palanca (WAGO)</option></select></label>':'';
+   const size=ctx.isSplice(k)&&ctx.spliceType(k)==='lever'?'<label class="inspect-splice">Entradas <select data-inspect-splice-size="'+esc(k)+'" aria-label="Entradas de '+esc(k)+'" '+(live?'disabled':'')+'>'+[2,3,5].map(n=>'<option value="'+n+'" '+(ctx.spliceSize(k)===n?'selected':'')+'>'+n+'</option>').join('')+'</select></label>':'';
+   const portLabel=ctx.isSplice(k)&&ctx.spliceType(k)==='cap'?'Hilos del haz':'Entradas individuales';
+   const ports=summary.cap>1||summary.overflow?'<div class="inspect-ports"><span>'+portLabel+'</span><div class="port-grid">'+summary.slots.map(s=>{
+    const desc=s.overflow?'Exceso didáctico':s.installed?'Conectado':s.occupied?'Reservado':'Libre';
+    const disabled=mode==='wire'&&(live||s.occupied||s.overflow)||mode==='select'&&!s.occupied;
+    return '<button type="button" class="port-chip '+(s.installed?'occupied':s.occupied?'pending':'free')+(s.overflow?' overflow':'')+'" data-port-terminal="'+esc(k)+'" data-inspect-port="'+s.slot+'" aria-label="'+esc(k)+' · Entrada '+(s.slot+1)+' · '+desc+(s.occupied?' · C'+(s.index+1):'')+'" title="'+desc+(s.occupied?' · C'+(s.index+1):'')+'" aria-pressed="'+s.selected+'" '+(disabled?'disabled':'')+' style="--port-color:'+esc(s.color||'#5e788b')+'"><i></i>'+String(s.slot+1)+'</button>'
+   }).join('')+'</div></div>':'';
+   const count=connected+'/'+summary.cap;
+   return '<div class="inspect-terminal-row'+(summary.overflow?' terminal-overflow':'')+'"><button type="button" data-inspect-terminal="'+esc(k)+'" aria-pressed="'+(pick===k)+'" aria-label="'+esc(ctx.name(k))+' · '+connected+' conductores conectados"><span>'+esc(label)+'</span><span class="wire-count">'+dots+count+'</span></button>'+config+size+ports+(summary.overflow?'<p class="port-warning">Conexiones fuera del límite didáctico; se conservan para que puedas corregirlas.</p>':'')+'</div>';
   }).join('');
   syncPreview();
-  if(focusList)el('inspect-terminals').querySelector('[data-inspect-terminal="'+focusList+'"]')?.focus({preventScroll:true});
+  if(focusPort!==undefined&&focusPortTerminal)el('inspect-terminals').querySelector('[data-port-terminal="'+focusPortTerminal+'"][data-inspect-port="'+focusPort+'"]')?.focus({preventScroll:true});
+  else if(focusSize)el('inspect-terminals').querySelector('[data-inspect-splice-size="'+focusSize+'"]')?.focus({preventScroll:true});
+  else if(focusList)el('inspect-terminals').querySelector('[data-inspect-terminal="'+focusList+'"]')?.focus({preventScroll:true});
   else if(focusSplice)el('inspect-terminals').querySelector('[data-inspect-splice="'+focusSplice+'"]')?.focus({preventScroll:true});
   else if(focusWire!==undefined)svg.querySelector('[data-wire-index="'+focusWire+'"]')?.focus({preventScroll:true});
   else if(focusPin&&isHere(focusPin))byPin(focusPin)?.focus({preventScroll:true});
@@ -108,8 +118,8 @@ function createBoxInspector(ctx){
  el('inspect-color').onchange=e=>ctx.setColor(e.target.value);
  el('inspect-power').onclick=ctx.togglePower;
  el('inspect-cancel').onclick=ctx.cancel;
- el('inspect-terminals').onclick=e=>{const b=e.target.closest('[data-inspect-terminal]');if(b)choose(b.dataset.inspectTerminal)};
- el('inspect-terminals').onchange=e=>{if(e.target.dataset.inspectSplice)ctx.setSplice(e.target.dataset.inspectSplice,e.target.value)};
+ el('inspect-terminals').onclick=e=>{const port=e.target.closest('[data-inspect-port]');if(port){ctx.choosePhysicalPort(port.dataset.portTerminal,Number(port.dataset.inspectPort));return}const b=e.target.closest('[data-inspect-terminal]');if(b)choose(b.dataset.inspectTerminal)};
+ el('inspect-terminals').onchange=e=>{if(e.target.dataset.inspectSplice)ctx.setSplice(e.target.dataset.inspectSplice,e.target.value);else if(e.target.dataset.inspectSpliceSize)ctx.setSplice(e.target.dataset.inspectSpliceSize,'lever',Number(e.target.value))};
  el('inspect-terminals').addEventListener('focusin',e=>{
   const k=e.target.dataset.inspectTerminal,{pick,mode,live}=state();if(k&&pick&&k!==pick&&mode==='wire'&&!live)preview(pick,k,null)
  });

@@ -1,5 +1,6 @@
 const assert=require('node:assert/strict');
 const {create}=require('../circuito-lab/wire-routing.js');
+const Ports=require('../circuito-lab/connection-ports.js');
 const rows=[['1','2','3','4'],['A','B','C','D'],['W','X','Y','Z']];
 const boxes=new Map(),pos={};
 rows.forEach((row,r)=>row.forEach((id,c)=>{
@@ -29,6 +30,14 @@ for(const a of endpoints)for(const b of endpoints){
    assert(Number.isFinite(x)&&Number.isFinite(y));
    assert(x===px||y===py,'orthogonal routing');
   }
+ }
+ const offset=k=>Ports.splice(k)?[7,0]:Ports.bus(k)?[0,5]:[0,0];
+ const shift=Ports.shift(s,offset(a),offset(b));
+ assert.deepEqual(shift[0].points[0],pos[a].map((n,i)=>n+offset(a)[i]));
+ assert.deepEqual(shift.at(-1).points.at(-1),pos[b].map((n,i)=>n+offset(b)[i]));
+ for(let i=0;i<shift.length;i++){
+  if(i)assert.deepEqual(shift[i-1].points.at(-1),shift[i].points[0]);
+  const p=shift[i].points;for(let j=1;j<p.length;j++)assert(p[j][0]===p[j-1][0]||p[j][1]===p[j-1][1],'physical port offset is orthogonal');
  }
  const reverse=[b,a,'auto'];router.prepare([reverse]);assert.deepEqual(reverse[4].nodes,w[4].nodes.slice().reverse());
  pairs++;

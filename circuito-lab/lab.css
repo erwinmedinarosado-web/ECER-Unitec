@@ -261,3 +261,30 @@ html.panel-open{overflow:hidden}
 #inspect-wire-tools{margin:0;border-left:0}
 #inspect-wire-tools[hidden],#selected-wire-tools[hidden]{display:none}
 @media(max-width:650px){.selected-wire-tools:not([hidden]){padding:8px 10px}.wire-edit-controls{width:100%}.wire-edit-controls select{flex:1;min-width:95px}.wire-edit-controls button{flex:1}.placement-line .seg,.inspect-tools .seg{flex:1 1 auto}.placement-line .seg button,.inspect-tools .seg button{white-space:normal;font-size:.8rem}}
+
+/* Individual terminal seats and connector inlets; the solver still sees the
+   splice as a single equipotential junction. */
+.splice-setup{flex-wrap:wrap}
+.work .splice-setup .wire-color{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.work .splice-setup .wire-color select{flex:1 1 130px;min-width:115px}
+.work .splice-setup [hidden]{display:none!important}
+.strict-connections{display:flex;gap:8px;align-items:center;min-height:42px;font-size:.85rem;font-weight:650;color:#dce8f1}
+.strict-connections input{width:18px;height:18px;accent-color:#b6d9a5}
+.connection-note{flex:1 1 100%;font-size:.77rem;color:#b7c9d5;margin:0}
+.port-legend{font-size:.72rem;color:#b7c7d5;margin:0 0 8px;display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+.port-legend-dot{width:9px;height:9px;border-radius:50%;background:#162432;border:1px solid #8b9ead;display:inline-block}
+.port-legend-dot.occupied{background:#9ecb9b;border-color:#b5deb3}
+.port-legend-dot.pending{background:#eab57f;border-color:#f7d3a6}
+.inspect-ports{display:grid;gap:5px;width:100%;padding:0 10px 8px}
+.inspect-ports>span{font-size:.7rem;font-weight:700;color:#9db0c0}
+.port-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(33px,1fr));gap:4px}
+.port-grid .port-chip{width:100%;min-height:37px;display:flex;justify-content:center;align-items:center;gap:4px;padding:4px 3px;background:#1e3141;border:1px solid #506a7e;border-radius:7px;font-size:.75rem;color:#c6d6e1}
+.port-chip i{display:inline-block;border-radius:50%;width:9px;height:9px;border:1px solid #8096a5;background:#142332;flex:0 0 9px}
+.port-grid .port-chip.occupied i{background:var(--port-color);border-color:#cad8df}
+.port-grid .port-chip.pending i{background:transparent;border:2px dashed #efbd89}
+.port-grid .port-chip[aria-pressed="true"]{background:#43566a;border-color:#efbd89;color:#ffdfa6;box-shadow:inset 0 0 0 1px #efbd89}
+.port-grid .port-chip:disabled{opacity:.68;cursor:default}
+.port-grid .port-chip.overflow,.terminal-overflow{border-color:#d0836f}
+.port-warning{font-size:.74rem;color:#ffd2bd;margin:0;padding:0 10px 8px}
+#inspect-feedback{font-size:.77rem;color:#d3b592;margin-top:4px}
+#box-detail-svg .terminal[data-pin^="E"] .terminal-hit{r:20}
