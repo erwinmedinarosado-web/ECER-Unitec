@@ -288,3 +288,21 @@ html.panel-open{overflow:hidden}
 .port-warning{font-size:.74rem;color:#ffd2bd;margin:0;padding:0 10px 8px}
 #inspect-feedback{font-size:.77rem;color:#d3b592;margin-top:4px}
 #box-detail-svg .terminal[data-pin^="E"] .terminal-hit{r:20}
+
+/* Diagnostic view: an explicit severity, the reason, and links to the affected components. */
+#check-circuit{min-height:38px;font-size:.82rem}
+#diagnosis .diagnostic-heading{display:flex;justify-content:space-between;gap:.7rem;align-items:baseline;flex-wrap:wrap}
+#diagnosis .diagnostic-heading>span{font-size:.84rem;font-weight:650}
+#diagnosis-summary p,#diagnosis .diagnostic-item p{margin:.3rem 0;font-size:.82rem;line-height:1.4}
+#diagnosis-results{display:grid;gap:.45rem;max-height:18rem;overflow:auto;overscroll-behavior:contain}
+#diagnosis .diagnostic-item{display:grid;gap:.35rem;padding:.65rem;border:1px solid #bdcbd1;border-left:4px solid #ad8318;border-radius:5px;background:#f5f7f7;color:#263c49;font-size:.88rem}
+#diagnosis .diagnostic-item.fault{border-left-color:#bf4c3b;background:#fff3ef}
+#diagnosis .diagnostic-item.focused{outline:2px solid #31748c;outline-offset:-2px}
+#diagnosis .diagnostic-level{display:inline-block;margin-right:.5rem;font-size:.75rem;font-weight:750;color:#734d04}
+#diagnosis .diagnostic-item.fault .diagnostic-level{color:#9e3022}
+#diagnosis .diagnostic-actions{display:flex;flex-wrap:wrap;gap:.35rem}
+#diagnosis .diagnostic-actions button{font-size:.8rem;min-height:36px;padding:.35rem .6rem}
+#diagnosis .diagnostic-refs{font-weight:650}
+#diagram .diagnostic-pin .dot{stroke:#ffbf73!important;stroke-width:5!important}
+#diagram .diagnostic-path{opacity:.95}
+@media(max-width:600px){#diagnosis-results{max-height:15rem}#diagnosis .diagnostic-actions button{min-height:44px}}

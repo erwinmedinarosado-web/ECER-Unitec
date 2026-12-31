@@ -60,20 +60,24 @@ function solve(wires,switches,junctions=[],lamps={}){
    default:for(let n=1;n<=switchSpecs[d.type].keys;n++)if(switches[id+':'+n])contact('L','S'+n);
   }
  }
- const byRoot=new Map(),fixed=new Map(),faults=[],warnings=[];
+ const byRoot=new Map(),fixed=new Map(),faults=[],warnings=[],diagnostics=[];
+ function report(severity,code,message,pins=[],path=null){
+  (severity==='fault'?faults:warnings).push(message);
+  if(!diagnostics.some(issue=>issue.message===message))diagnostics.push({severity,code,message,pins,path});
+ }
  for(const [p,v] of Object.entries(sources)){
- const r=root(p);if(byRoot.has(r)){faults.push((fixed.get(r)===v?'Alimentadores distintos unidos':'Cortocircuito entre alimentaciones')+' ('+byRoot.get(r)+' y '+p+'). Revisa el recorrido que une esos bornes.')}byRoot.set(r,p);fixed.set(r,v)}
+ const r=root(p);if(byRoot.has(r)){report('fault',fixed.get(r)===v?'joined-feeds':'short',(fixed.get(r)===v?'Alimentadores distintos unidos':'Cortocircuito entre alimentaciones')+' ('+byRoot.get(r)+' y '+p+').',[byRoot.get(r),p],[byRoot.get(r),p])}byRoot.set(r,p);fixed.set(r,v)}
  const earth=root('P.T');
  for(const d of deviceList){
   const g=root(d.id+'.G');
-  if(fixed.has(g))faults.push(d.id+' · El tornillo verde de la caja está unido a '+(fixed.get(g)===0?'neutro':'línea')+'. Revisa el conductor de puesta a tierra.');
-  else if(g!==earth&&wires.some(w=>w.slice(0,2).includes(d.id+'.G')))warnings.push(d.id+' · El tornillo verde de la caja carece de continuidad con la tierra del panel.');
+  if(fixed.has(g))report('fault','box-ground',d.id+' · El tornillo verde de la caja está unido a '+(fixed.get(g)===0?'neutro':'línea')+'.',[d.id+'.G',byRoot.get(g)],[d.id+'.G',byRoot.get(g)]);
+  else if(g!==earth&&wires.some(w=>w.slice(0,2).includes(d.id+'.G')))report('warning','ground-open',d.id+' · El tornillo verde de la caja carece de continuidad con la tierra del panel.',[d.id+'.G','P.T']);
  }
- if(fixed.has(earth))faults.push(fixed.get(earth)===0?'Unión de neutro y tierra en el tablero de práctica.':'Contacto de línea con tierra de equipos.');
+ if(fixed.has(earth))report('fault','ground-source',fixed.get(earth)===0?'Unión de neutro y tierra en el tablero de práctica.':'Contacto de línea con tierra de equipos.',['P.T',byRoot.get(earth)],['P.T',byRoot.get(earth)]);
  const loads=deviceList.filter(d=>!d.empty&&d.type==='lamp').map(d=>[root(d.id+'.H'),root(d.id+'.N'),(lamps[d.id]?.watts??60)/14400]);
  const adj=new Map();function neighbor(a,b,g){if(!adj.has(a))adj.set(a,[]);adj.get(a).push([b,g])}
  for(const [a,b,g] of loads){if(a!==b){neighbor(a,b,g);neighbor(b,a,g)}}
- if(adj.has(earth))faults.push('Un terminal activo de luminaria está conectado al conductor de tierra.');
+ if(adj.has(earth))for(const d of deviceList.filter(d=>!d.empty&&d.type==='lamp'))for(const p of ['H','N'])if(root(d.id+'.'+p)===earth)report('fault','active-ground',d.id+' · Conductor de tierra utilizado como conexión de luminaria.',[d.id+'.'+p,'P.T'],[d.id+'.'+p,'P.T']);
  // Equivalent conductance at rated voltage is P / (120 V)². Floating islands have no reference.
  let reached=new Set(fixed.keys()),queue=[...reached];for(const a of queue)for(const [b] of adj.get(a)||[])if(!reached.has(b)){reached.add(b);queue.push(b)}
  let unknown=[...reached].filter(r=>!fixed.has(r)),n=unknown.length;
@@ -87,18 +91,19 @@ function solve(wires,switches,junctions=[],lamps={}){
   const powerPins=d.pins.slice(0,2);
   for(const p of powerPins){
    const equivalent=d.pins.includes(p+'2')&&wired.has(d.id+'.'+p+'2');
-   if(!wired.has(d.id+'.'+p)&&!equivalent)warnings.push(d.id+' · El borne '+p+' está sin conductor; el circuito de este dispositivo está incompleto.');
+   if(!wired.has(d.id+'.'+p)&&!equivalent)report('warning','missing-pin',d.id+' · El borne '+p+' está sin conductor; el circuito de este dispositivo está incompleto.',[d.id+'.'+p]);
   }
-  if(outletSpecs[d.model]?.gfci&&d.trip&&v>1)warnings.push(d.id+' · GFCI abierto. Usa RESET para alimentar la salida.');
+  if(outletSpecs[d.model]?.gfci&&d.trip&&v>1)report('warning','gfci-open',d.id+' · GFCI abierto. En la simulación, comprueba la entrada y prueba RESET.',[d.id+'.H',d.id+'.N',d.id+'.HS',d.id+'.NS']);
  }
- const t=root(d.id+'.T');if(fixed.has(t)&&fixed.get(t)!==0)faults.push('Línea conectada al borne de tierra de '+d.id+'.');
- if(t===root('P.N')&&t!==earth)faults.push('Neutro conectado al borne de tierra de '+d.id+'.');
- if(d.model&&d.pins.length===4&&v!==null&&v>1&&root(d.id+'.N')!==root('P.N'))warnings.push(d.id+' · El borne N carece de continuidad con el neutro del panel.');
+ const t=root(d.id+'.T');if(fixed.has(t)&&fixed.get(t)!==0)report('fault','equipment-ground','Línea conectada al borne de tierra de '+d.id+'.',[d.id+'.T',byRoot.get(t)],[d.id+'.T',byRoot.get(t)]);
+ if(t===root('P.N')&&t!==earth)report('fault','equipment-ground','Neutro conectado al borne de tierra de '+d.id+'.',[d.id+'.T','P.N'],[d.id+'.T','P.N']);
+ if(d.model&&d.pins.length===4&&v!==null&&v>1&&root(d.id+'.N')!==root('P.N'))report('warning','neutral-open',d.id+' · El borne N carece de continuidad con el neutro del panel.',[d.id+'.N','P.N']);
+ if(d.type==='lamp'&&root(d.id+'.H')===root('P.N')&&fixed.has(root(d.id+'.N'))&&fixed.get(root(d.id+'.N'))!==0)report('warning','polarity',d.id+' · Fase y neutro invertidos respecto a los bornes H y N.',[d.id+'.H',d.id+'.N']);
  if(['outlet','240','lamp'].includes(d.type)){
  let active=d.pins.slice(0,2).map(p=>root(d.id+'.'+p));
- if(active.includes(earth))faults.push('Tierra usada como conductor de circuito en '+d.id+'.');
- if(v!==null&&v>1){if(t!==earth)warnings.push(d.id+' · Falta continuidad entre T y la tierra del panel.');const electronic=d.type==='lamp'&&lamps[d.id]?.type&&!['inc','halogen'].includes(lamps[d.id].type);
- if(d.type!=='240'&&v>(electronic?132:121))warnings.push(d.id+(electronic?' · Tensión/voltaje fuera del rango modelado (132 V máximo).':' supera su valor nominal de 120 V.'));if(d.type==='outlet'&&fixed.get(active[1])!==0)warnings.push(d.id+' · El borne N no está al potencial del neutro; revisa la polaridad.');if(d.type==='240'&&Math.abs(v-240)>1)warnings.push(d.id+' requiere 240 V.');}
+ if(active.includes(earth))for(const p of d.pins.slice(0,2))if(root(d.id+'.'+p)===earth)report('fault','active-ground','Tierra usada como conductor de circuito en '+d.id+'.',[d.id+'.'+p,'P.T'],[d.id+'.'+p,'P.T']);
+ if(v!==null&&v>1){if(t!==earth)report('warning','ground-open',d.id+' · Falta continuidad entre T y la tierra del panel.',[d.id+'.T','P.T']);const electronic=d.type==='lamp'&&lamps[d.id]?.type&&!['inc','halogen'].includes(lamps[d.id].type);
+ if(d.type!=='240'&&v>(electronic?132:121))report('warning','overvoltage',d.id+(electronic?' · Tensión/voltaje fuera del rango modelado (132 V máximo).':' supera su valor nominal de 120 V.'),d.pins.slice(0,2).map(p=>d.id+'.'+p));if(d.type==='outlet'&&fixed.get(active[1])!==0)report('warning','polarity',d.id+' · El borne N no está al potencial del neutro; revisa la polaridad.',[d.id+'.H',d.id+'.N']);if(d.type==='240'&&Math.abs(v-240)>1)report('warning','voltage-240',d.id+' requiere 240 V en el ejercicio.',d.pins.slice(0,2).map(p=>d.id+'.'+p));}
  }}
  // A wire's current is fixed by Kirchhoff's law when removing it splits its ideal node.
  // Parallel ideal paths have no specified resistances for a unique current division.
@@ -130,7 +135,7 @@ function solve(wires,switches,junctions=[],lamps={}){
    return {amps,voltage,watts:amps===null||voltage===null?null:amps*voltage};
   });
  }
- return {readings,read,wireMeasurements,faults:[...new Set(faults)],warnings};
+ return {readings,read,wireMeasurements,faults:[...new Set(faults)],warnings,diagnostics,contacts};
 }
 const modelExamples={
  blank:[],

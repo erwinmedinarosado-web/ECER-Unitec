@@ -431,7 +431,34 @@ function screw(d,p,x,y){
  const right=dx>=76,mark=p==='N2'?'N₂':p==='H2'?'H₂':p;
  return '<g class="terminal" role="button" tabindex="0" data-pin="'+key+'" aria-label="'+name(key)+'"><title>'+name(key)+'</title>'+rect(cx-13,cy-13,26,26,'transparent')+'<circle class="dot" cx="'+cx+'" cy="'+cy+'" r="7" fill="'+fill+'" stroke="'+(pick===key?'#c9ff76':'#d7e1df')+'" stroke-width="'+(pick===key?4:1.4)+'"/><path d="M'+(cx-3)+' '+(cy+3)+' l6 -6" stroke="'+(p==='C'?'#fff':'#354345')+'" stroke-width="2"/>'+txt(cx+(right?11:-11),cy+4,mark,12,'white',right?'start':'end',700)+'</g>';
 }
-let reportActive=false;
+let reportActive=false,diagnosticKey=null,diagnosticIssues=[],diagnosticFocus=null;
+const issueKey=issue=>issue.code+'|'+issue.message+'|'+issue.pins.join(',');
+function updateDiagnostics(result){
+ const panel=$('diagnosis');panel.hidden=!reportActive;
+ $('check-circuit').setAttribute('aria-expanded',String(reportActive));
+ $('check-circuit').textContent=reportActive?'Ocultar diagnóstico':'Comprobar circuito';
+ diagnosticIssues=reportActive?CircuitDiagnostics.collect(result,wires,ConnectionPorts.issues(portIndex,spliceStyles,spliceSizes)):[];
+ diagnosticFocus=diagnosticIssues.find(i=>issueKey(i)===diagnosticKey)||null;
+ if(!diagnosticFocus)diagnosticKey=null;
+ if(!reportActive)return;
+ const critical=diagnosticIssues.filter(i=>i.severity==='fault').length,review=diagnosticIssues.length-critical;
+ $('diagnosis-summary').innerHTML='<div class="diagnostic-heading"><strong>'+(critical?(fault?'Protección simulada activada':'Fallos que impiden energizar'):review?'Revisa el circuito':wires.length?'Sin anomalías detectadas':'Tablero sin cableado')+'</strong><span>'+critical+' fallos · '+review+' avisos</span></div><p>Evaluación didáctica del estado actual de los interruptores. No certifica una instalación real.</p>';
+ $('diagnosis-results').innerHTML=diagnosticIssues.map((issue,index)=>{
+  const picked=diagnosticFocus===issue,boxes=[...new Set(issue.pins.map(ownerOf))],label=issue.severity==='fault'?'Fallo':'Aviso';
+  return '<article class="diagnostic-item '+issue.severity+(picked?' focused':'')+'"><div><span class="diagnostic-level">'+label+'</span><strong>'+issue.message+'</strong><p>'+issue.guidance+'</p>'+(issue.indices.length?'<p class="diagnostic-refs">Conductores: '+issue.indices.map(i=>'C'+(i+1)).join(' · ')+'</p>':'')+'</div><div class="diagnostic-actions"><button type="button" data-diagnose="'+index+'" aria-pressed="'+picked+'">'+(picked?'Quitar resaltado':'Localizar en el panel')+'</button>'+boxes.map(b=>'<button type="button" data-diagnose-box="'+b+'">'+boxLabel(b)+'</button>').join('')+(issue.code==='open-wire'&&!live?'<button type="button" data-diagnose-edit="'+issue.indices[0]+'">Editar tramos</button>':'')+'</div></article>';
+ }).join('');
+}
+$('check-circuit').onclick=()=>{reportActive=!reportActive;diagnosticKey=null;render()};
+$('diagnosis-results').onclick=e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.diagnose!==undefined){
+  const issue=diagnosticIssues[+b.dataset.diagnose];if(!issue)return;
+  diagnosticKey=diagnosticKey===issueKey(issue)?null:issueKey(issue);
+  if(diagnosticKey){tracedWire=null;resetFilters();pick=meterPair=null;feedback='Localización: '+issue.message}
+  render();$('diagnosis-results').querySelector('[data-diagnose="'+b.dataset.diagnose+'"]')?.focus({preventScroll:true});
+ }else if(b.dataset.diagnoseBox)inspector.open(b.dataset.diagnoseBox);
+ else if(b.dataset.diagnoseEdit!==undefined&&!live){sectionEditor.open=true;chooseWire(+b.dataset.diagnoseEdit,{reset:true})}
+};
 $('spliceTarget').innerHTML=[...slots].sort((a,b)=>a.owner.localeCompare(b.owner)||a.number-b.number).map(s=>'<option value="'+s.id+'">'+(s.owner==='P'?'Panel':'Caja '+s.owner)+' · Empalme '+s.number+' ('+s.id+')</option>').join('');
 $('spliceTarget').value='E1';
 function syncSpliceControls(){
@@ -480,15 +507,7 @@ function render(){
  const complete=connectedWires();
  const result=solve(complete,switches,junctions,lamps);
  if(live&&result.faults.length){live=false;fault=result.faults.join(' ');feedback='Tablero desenergizado por la protección simulada.'}
- const diagnostic=$('diagnosis');
- diagnostic.hidden=!reportActive;
- if(reportActive){
-  const issues=[...new Set([...result.faults,...result.warnings])];
-  for(const issue of ConnectionPorts.issues(portIndex,spliceStyles,spliceSizes))issues.push(name(issue.terminal)+' · '+issue.count+' conexiones reservadas; límite didáctico '+issue.limit+'. Revisa los empalmes.');
-  if(complete.length<wires.length)issues.push('Hay conductores con tramos abiertos. Solo los cables completos conectan sus dos terminales.');
-  diagnostic.innerHTML='<strong>'+(result.faults.length?'Protección activada':issues.length?'Revisa el circuito':'Comprobación del circuito')+'</strong>'+
-   (issues.length?'<ul>'+issues.map(msg=>'<li>'+msg+'</li>').join('')+'</ul>':'<p>'+(wires.length?'Sin errores detectados por el modelo.':'El tablero está sin cableado. Añade conductores para probarlo.')+'</p>');
- }
+ updateDiagnostics(result);
  const svg=$('diagram');let base='<defs>'+deviceMaterials+'<pattern id="grid" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.9" fill="#354959"/></pattern></defs>'+rect(0,0,1176,728,'url(#grid)')+txt(18,28,'ACOMETIDA',11,'#a8b8c5')+txt(194,28,'VISTA DE CABLEADO',11,'#a8b8c5');
  let total=0,unknownPower=false;
  for(const id of lampIds){
@@ -580,7 +599,7 @@ function render(){
  const meters=new Map(live&&labView?result.wireMeasurements().map((reading,index)=>[complete[index],reading]):[]);
  let markers='',topWire='',sectionTargets='',wireTargets='';
  let paths=wires.map((wire,j)=>{const [a,b,color,missing=[]]=wire;let col=displayColor(wire);
- const active=j===selected;
+ const active=j===selected,problem=diagnosticFocus?.indices.includes(j);
  if(!visibleWire(wire))return '';
  const sections=routes[j];
  const installed=sections.map(({points},index)=>missing.includes(index)?'':pathData(points)).join(' ');
@@ -614,8 +633,8 @@ function render(){
    '<circle r="4.5" fill="'+col+'" stroke="white" stroke-width="1.8"/>'+
    rect(badgeX,offset-9,width,18,'#152532','#94aeb7',4)+txt(badgeX+width/2,offset+4,label,11,'#fff','middle',600)+'</g>';
  }
- const line='<g pointer-events="none" opacity="'+(selected<0||active?1:.16)+'"><title>C'+(j+1)+' · '+name(a)+' → '+name(b)+'</title><path d="'+path+'" fill="none" stroke="'+(active?'#fff':'#768491')+'" stroke-width="'+(active?6:3.6)+'"/><path d="'+path+'" fill="none" stroke="'+col+'" stroke-width="'+(active?4:2.2)+'" stroke-linejoin="round"/>'+(active&&!labView?'<path class="wire-trace" d="'+path+'" fill="none" stroke="'+(color==='blanco'?'#263844':'#fff')+'" stroke-width="1.6" stroke-dasharray="5 13"/>':'')+'</g>';
- if(active){topWire=line;return ''}
+ const line='<g pointer-events="none" opacity="'+(problem||selected<0||active?1:.16)+'"><title>C'+(j+1)+' · '+name(a)+' → '+name(b)+'</title>'+(problem?'<path class="diagnostic-path" d="'+path+'" fill="none" stroke="'+(diagnosticFocus.severity==='fault'?'#ff8e7c':'#ffdc80')+'" stroke-width="9" stroke-linecap="round"/>':'')+'<path d="'+path+'" fill="none" stroke="'+(active?'#fff':'#768491')+'" stroke-width="'+(active?6:3.6)+'"/><path d="'+path+'" fill="none" stroke="'+col+'" stroke-width="'+(active?4:2.2)+'" stroke-linejoin="round"/>'+(active&&!labView?'<path class="wire-trace" d="'+path+'" fill="none" stroke="'+(color==='blanco'?'#263844':'#fff')+'" stroke-width="1.6" stroke-dasharray="5 13"/>':'')+'</g>';
+ if(active||problem){topWire+=line;return ''}
  return line}).join('');
  svg.innerHTML=base+paths+topWire+markers+wireTargets+sectionTargets+'<g id="wire-preview-layer" pointer-events="none"></g>'+controls+pins;
  decorateTerminals(svg);
@@ -708,6 +727,7 @@ function decorateTerminals(svg){
   hit.setAttribute('cx',dot.getAttribute('cx'));hit.setAttribute('cy',dot.getAttribute('cy'));
   hit.setAttribute('r','18');group.insertBefore(hit,group.firstChild);
   const selected=group.dataset.pin===pick;
+  group.classList.toggle('diagnostic-pin',!!diagnosticFocus?.pins.includes(group.dataset.pin));
   group.classList.toggle('origin-pin',selected);group.setAttribute('aria-pressed',String(selected));
  }
 }
@@ -790,7 +810,7 @@ $('section-options').onclick=e=>{
 $('first').onchange=()=>{pick=$('first').value||null;pickPort=null;render();if(pick&&$('second').value)previewPlacement(pick,$('second').value,null)};$('second').onchange=()=>{if(pick&&$('second').value)previewPlacement(pick,$('second').value,null);else clearPreview()};$('connect').onclick=()=>pair($('first').value,$('second').value);
 function setMode(m){mode=m;pick=null;pickPort=null;meterPair=null;$('second').value='';if(m==='select')sectionEditor.open=false;render()}
 for(let m of ['wire','meter'])$(m).onclick=()=>setMode(m);$('select-wire').onclick=()=>setMode('select');
-$('power').onclick=()=>{live=!live;reportActive=live;pick=null;fault='';feedback=live?'Tablero energizado. Acciona un interruptor o mide entre dos terminales.':'Tablero desenergizado. Puedes editar los conductores.';render()};
+$('power').onclick=()=>{live=!live;reportActive=live||reportActive;pick=null;fault='';feedback=live?'Tablero energizado. Acciona un interruptor o mide entre dos terminales.':'Tablero desenergizado. Puedes editar los conductores.';render()};
 $('undo').onclick=()=>{
  if(live||(!undoStack.length&&!wires.length))return;
  redoStack.push(wireSnapshot());
@@ -811,7 +831,7 @@ $('entries').onclick=e=>{if(e.target.dataset.remove!==undefined&&!live){removeWi
 function modal(t,html){$('modalTitle').textContent=t;$('modalBody').innerHTML=html;if(!$('modal').open)$('modal').showModal()}
 $('close').onclick=()=>$('modal').close();
 const lessons={four:['Control desde tres puntos','Dos interruptores de tres vías y uno de cuatro vías controlan la luminaria 1.'],blank:['Cableado libre','Comienza con el panel sin conductores.'],parallel:['Luminarias en paralelo','Dos lámparas de 120 V controladas por A.'],series:['Luminarias en serie','Compara la caída de tensión/voltaje en dos lámparas.'],three:['Control desde dos puntos','Los interruptores B y C controlan la luminaria 3.'],outlets:['Receptáculos de 120 y 240 V','Dos ramales de 120 V y un receptáculo bipolar de 240 V.']};
-function applyExample(k){undoStack=[];redoStack=[];resetFilters();tracedWire=null;reportActive=false;if(k!=='blank')for(const d of deviceList){d.empty=false;if(d.model)configureOutlet(d,defaultOutlets[d.id])}if(k!=='blank')for(const [id,type] of Object.entries(defaultSwitchTypes))setSwitchType(id,k==='four'&&id==='A'?'four':type);const allocated=new Set();refreshOptions();wires=modelExamples[k].map(w=>[...w]);// Branches in the prepared exercises use splice points and one lead to each device contact.
+function applyExample(k){undoStack=[];redoStack=[];resetFilters();tracedWire=null;reportActive=false;diagnosticKey=null;fault='';if(k!=='blank')for(const d of deviceList){d.empty=false;if(d.model)configureOutlet(d,defaultOutlets[d.id])}if(k!=='blank')for(const [id,type] of Object.entries(defaultSwitchTypes))setSwitchType(id,k==='four'&&id==='A'?'four':type);const allocated=new Set();refreshOptions();wires=modelExamples[k].map(w=>[...w]);// Branches in the prepared exercises use splice points and one lead to each device contact.
  const counts=new Map();
  for(const wire of wires)for(const end of wire.slice(0,2))if(!end.startsWith('P.'))counts.set(end,(counts.get(end)||0)+1);
  for(const [end,count] of counts)if(count>1){
