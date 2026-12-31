@@ -183,3 +183,62 @@ html.panel-open{overflow:hidden}
  .advanced-controls>details:not([open])+details:not([open]){border-left:0}
  .board .bar .diagram-zoom{margin-left:0}
 }
+
+/* Enlarged but synchronized view of the selected schematic box. */
+#diagram .box-open{cursor:zoom-in}
+#diagram .box-open-target{fill:transparent;stroke:#8ba6be;stroke-width:1.2;stroke-dasharray:2.5 2}
+#diagram .box-open:hover .box-open-target,#diagram .box-open:focus .box-open-target{stroke:#ffdfa6;stroke-width:2;stroke-dasharray:none;fill:#ffdfa61d}
+#inspect-open{border-color:#799bb6;color:#b7e3ff;background:#263f54}
+#box-inspector{width:min(920px,96vw);max-width:96vw;max-height:94dvh;padding:0;overflow:auto;background:#192535;color:#edf4fb;border:1px solid #536e86;border-radius:16px}
+.inspect-header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:18px 20px;background:#21364a;border-bottom:1px solid #52667d}
+.inspect-header h2{font-size:1.45rem;letter-spacing:-.02em}
+.inspect-header p{font-size:.9rem;margin:3px 0 0}
+#inspect-close{flex:0 0 auto}
+.inspect-nav,.inspect-tools,.inspect-status{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:10px 16px;border-bottom:1px solid #455970}
+.inspect-nav label,.inspect-tools label{font-size:.84rem;font-weight:650;color:#bccbd9}
+.inspect-nav select,.inspect-tools select,.inspect-splice select{min-height:44px;max-width:100%;padding:7px 9px;border:1px solid #71869a;border-radius:8px;background:#142332;color:#edf4fb;font:inherit;font-size:.88rem}
+.inspect-nav select{flex:1;min-width:100px}
+.inspect-nav #inspect-prev,.inspect-nav #inspect-next{padding:4px 12px;min-width:44px;font-size:1.28rem}
+.inspect-tools .seg{flex:0 1 auto}
+.inspect-tools .seg button[aria-pressed="true"]{background:#294861;color:#a7deff;border:1px solid #7596ac}
+.inspect-power{display:flex;align-items:center;gap:8px;margin-left:auto}
+#inspect-power-state{font-size:.75rem;font-weight:800;color:#b7c9d8;text-transform:uppercase;letter-spacing:.02em}
+#inspect-power-state.live{color:#cef4b0}
+#inspect-power{background:#efbd89;border-color:#efbd89;color:#172839}
+.inspect-status>div{flex:1 1 220px}
+#inspect-selection{font-size:.9rem;font-weight:650}
+#inspect-preview,#inspect-reading{color:#a7deff;font-size:.83rem}
+#inspect-reading:not(:empty){font:700 .98rem/1.4 ui-monospace,monospace}
+.inspect-body{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(250px,.9fr);gap:16px;padding:16px}
+.inspect-diagram{min-width:0;background:#111e2b;border:1px solid #495e73;border-radius:12px;padding:10px}
+#box-detail-svg{width:100%;height:auto;aspect-ratio:246/224;overflow:hidden;background:#142332;border-radius:8px;touch-action:pan-y}
+#box-detail-svg[data-panel="true"]{aspect-ratio:187/530;max-width:174px;margin:0 auto}
+#box-detail-svg .terminal{touch-action:none;cursor:crosshair}
+#box-detail-svg .terminal-hit{fill:transparent;pointer-events:all;touch-action:none}
+#box-detail-svg.choosing-destination .terminal:not(.origin-pin) .dot{stroke:#a5d6f8;stroke-width:2.4}
+#box-detail-svg .terminal.origin-pin .dot,#box-detail-svg .terminal.snap-pin .dot{stroke:#ffdb91;stroke-width:4}
+#box-detail-svg .terminal.origin-pin .terminal-hit,#box-detail-svg .terminal.snap-pin .terminal-hit{fill:#ffd27c21;stroke:#ffd27c99;stroke-width:1.5}
+#box-detail-svg .wire-preview-path{fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:9 6;opacity:.92}
+.inspect-caption{font-size:.8rem;color:#a8becd;padding:7px 2px 0;line-height:1.4}
+.inspect-list{min-width:0}
+.inspect-list h3{margin:3px 0 10px;font-size:.98rem}
+#inspect-terminals{display:grid;gap:5px}
+.inspect-terminal-row{display:flex;flex-wrap:wrap;align-items:center;border:1px solid #40566d;background:#142332;border-radius:8px;overflow:hidden}
+.inspect-terminal-row button{flex:1;width:100%;display:flex;align-items:center;justify-content:space-between;text-align:left;border:0;border-radius:0;background:transparent;gap:8px;padding:10px 12px;min-height:44px}
+.inspect-terminal-row button[aria-pressed="true"]{background:#304b60;color:#ffdfa6;box-shadow:inset 3px 0 #efbd89}
+.inspect-terminal-row button>span:first-child{min-width:0;overflow-wrap:anywhere}
+.inspect-terminal-row .wire-count{display:flex;align-items:center;gap:4px;white-space:nowrap;font-size:.77rem;color:#c9d6e4}
+.inspect-wire-dot{width:10px;height:10px;border-radius:50%;border:1px solid #99aec1;display:inline-block}
+.inspect-splice{display:flex;gap:6px;align-items:center;width:100%;padding:0 10px 8px;color:#bccbd9;font-size:.76rem}
+.inspect-splice select{flex:1;min-height:36px;padding:5px}
+@media(max-width:650px){
+ #box-inspector{width:96vw;max-height:96dvh}
+ .inspect-header{padding:12px}
+ .inspect-nav,.inspect-tools,.inspect-status{padding:8px 10px;gap:6px}
+ .inspect-body{grid-template-columns:minmax(0,1fr);gap:10px;padding:10px}
+ .inspect-tools .more-colors{flex:1 1 auto}
+ .inspect-power{margin-left:0}
+ .inspect-diagram{padding:7px}
+ #box-detail-svg{max-height:none}
+ .inspect-header h2{font-size:1.2rem}
+}
