@@ -27,6 +27,6 @@
   el('mostrar-solucion').onclick=()=>{el('solucion-practica').hidden=false;el('mostrar-solucion').hidden=true;el('visor-solucion').src=doc.sourceFile+'#page='+page.sourcePage+'&view=FitH';};
   el('anterior-practica').onclick=()=>{const i=doc.pages.indexOf(page);if(i>0){pageSelect.value=String(doc.pages[i-1].sourcePage);render();}};
   el('siguiente-practica').onclick=()=>{const i=doc.pages.indexOf(page);if(i<doc.pages.length-1){pageSelect.value=String(doc.pages[i+1].sourcePage);render();}};
-  const match=location.hash.match(/^#(EXAMEN_\d+[A-Z]?)\/(\d+)$/);open(match&&data.documents.some(d=>d.id===match[1])?match[1]:data.documents[0].id,match?Number(match[2]):1);search();
+  const match=location.hash.match(/^#(EXAMEN_\d+[A-Z]?)\/(\d+)$/);open(match&&data.documents.some(d=>d.id===match[1])?match[1]:data.documents[0].id,match?Number(match[2]):1);const requestedSearch=new URLSearchParams(location.search).get('buscar');if(requestedSearch)el('buscar-practica').value=requestedSearch.slice(0,120);search();
  }catch(error){el('estado-practica').textContent='No se pudieron cargar las hojas de práctica. Intenta recargar la página.';console.error(error);}
 })();

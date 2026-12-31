@@ -33,7 +33,7 @@
   byId('kpiAttempts').textContent=String(history.length);
   byId('kpiAverage').textContent=examHistory.length?percent(examHistory.reduce((sum,r)=>sum+r.pct,0)/examHistory.length)+'%':'—';
   byId('kpiCoverage').textContent=seen.size+'/'+ids.size;
-  byId('kpiCoverageNote').textContent='Preguntas únicas del banco';
+  byId('kpiCoverageNote').textContent='Incluidas en intentos finalizados';
   byId('kpiMistakes').textContent=String(mistakes.size);
   const chart=examHistory.slice(0,8).reverse().map((r,i)=>({label:r.date||'Examen '+(i+1),accuracy:r.pct,tone:'history'}));
   barList(byId('examScoreChart'),chart,'Completa un examen para comenzar tu historial.');

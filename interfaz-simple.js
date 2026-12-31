@@ -11,9 +11,9 @@ function updateStartAction(){
 function updateSimpleNavigation(view){
  const hash=view==='study'?'#estudio':view==='resources'?'#recursos':'';
  if(location.hash!==hash)window.history.replaceState(null,'',location.pathname+location.search+hash);
- for(const link of document.querySelectorAll('.site-nav > a')){
+ for(const link of document.querySelectorAll('.site-nav a')){
   const selected=view==='study'?link.getAttribute('href')==='index.html#estudio':
-   !['resources'].includes(view)&&link.getAttribute('href')==='index.html';
+   view==='resources'?link.getAttribute('href')==='index.html#recursos':link.getAttribute('href')==='index.html';
   if(selected)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');
  }
  if(view==='exam'&&window.matchMedia('(min-width:950px)').matches)$('questionNavigator').open=true;

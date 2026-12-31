@@ -6,8 +6,8 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "theme_color": "#0c2034",
-  "background_color": "#0c2034",
+  "theme_color": "#101722",
+  "background_color": "#101722",
   "icons": [
     {
       "src": "/academia-192.png",
@@ -20,6 +20,25 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
+    }
+  ],
+  "description": "Practica para el examen de ayudante de perito electricista de Puerto Rico con simulacros, repasos y laboratorios de circuitos.",
+  "shortcuts": [
+    {
+      "name": "Simulador de examen",
+      "url": "/index.html"
+    },
+    {
+      "name": "Mi estudio",
+      "url": "/index.html#estudio"
+    },
+    {
+      "name": "Simulador de circuitos",
+      "url": "/circuitos.html"
+    },
+    {
+      "name": "Laboratorio CA/CC",
+      "url": "/laboratorio-cc.html"
     }
   ]
 }
