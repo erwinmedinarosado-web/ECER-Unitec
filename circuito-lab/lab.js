@@ -596,6 +596,7 @@ function terminal(k){
 function activate(e){
  const section=e.target.closest('[data-board-section]');
  if(section){toggleSection(Number(section.dataset.boardSection));return}
+ const selectedPath=e.target.closest('[data-wire-index]');if(selectedPath&&mode==='select'){chooseWire(Number(selectedPath.dataset.wireIndex));return}
  const boxTarget=e.target.closest('[data-box]');if(boxTarget){inspector.open(boxTarget.dataset.box);return}
 let pin=e.target.closest('[data-pin]'),sw=e.target.closest('[data-switch]');if(pin&&e.type==='click'&&performance.now()<suppressPinClickUntil)return;if(pin){const k=pin.dataset.pin;if(slotById.has(k)){$('spliceTarget').value=k;$('spliceTarget').onchange()}terminal(k)}if(sw){let id=sw.dataset.switch;if(id.startsWith('gfci-')){
  const d=deviceList.find(dev=>dev.id===id.slice(5)),r=solve(connectedWires(),switches,junctions,lamps),line=r.read(d.id+'.H',d.id+'.N');
