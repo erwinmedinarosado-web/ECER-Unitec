@@ -518,7 +518,7 @@ function renderScope() {
   for (let i = 0; i <= 8; i++) {
     const x = left + (right - left) * i / 8;
     grid.push(`<path d="M${x},${top}V${bottom}" stroke="#26364d"/>`);
-    if (i % 2 === 0) grid.push(`<text x="${x}" y="272" text-anchor="middle">${format(seconds * 1000 * i / 8)}${i === 8 ? ' ms' : ''}</text>`);
+    if (i % 2 === 0) grid.push(`<text x="${x}" y="272" text-anchor="${i === 8 ? 'end' : 'middle'}">${format(seconds * 1000 * i / 8)}${i === 8 ? ' ms' : ''}</text>`);
   }
   for (let i = -2; i <= 2; i++) {
     const value = i * scale / 2;
