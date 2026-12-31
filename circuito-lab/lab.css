@@ -42,3 +42,60 @@ html.panel-open{overflow:hidden}
 .section-target{fill:none;stroke:transparent;stroke-width:16;pointer-events:stroke;cursor:pointer}
 .section-target:hover{stroke:#a4d5ef58}
 .expanded-panel .wire-sections[open]{max-height:35dvh;overflow:auto}
+
+/* Premium controls for free wiring. Keep diagram SVG geometry, animation, zoom,
+   full-screen sizing and all semantic wire colors as originally implemented. */
+@media screen and (forced-colors:none) {
+ header nav a{color:var(--lab-muted);height:auto;font-size:.89rem;}
+ header nav [aria-current]{color:var(--lab-blue);border:1px solid var(--lab-line);background:var(--lab-alt);}
+ .work{gap:18px;grid-template-columns:minmax(0,3fr) minmax(285px,1fr);}
+ .work aside{padding:20px;align-self:start;}
+ .work aside h3{margin:14px 0 8px;}
+ .scroller{background:#142332;scrollbar-color:#61758c #101722;}
+ .board .bar{border-bottom:1px solid var(--lab-line);}
+ .installation-controls{background:#1b2d3e;color:var(--lab-text);padding:13px 16px;gap:12px 16px;border-bottom:1px solid var(--lab-line);}
+ .installation-controls label,.installation-power>span{color:var(--lab-muted);font-size:.82rem;font-weight:650;}
+ .installation-controls #power{min-height:44px;}
+ #powerState{color:#172839;font-weight:800;letter-spacing:.03em;}
+ .wire-color select,.form select,#entries select,.lamp-grid select,.lamp-grid input:not([type=checkbox]){
+  background:#142332;color:var(--lab-text);border:1px solid #687d91;border-radius:8px;min-height:44px;padding:8px 10px;max-width:100%;}
+ .wire-color label,.form label,.lamp-grid label{color:var(--lab-muted);font-size:.87rem;font-weight:600;}
+ .wire-color label:not(:first-child){margin-top:7px;}
+ .form{gap:7px;min-width:0;}
+ .form label{color:var(--lab-muted);}
+ .form select:focus{outline-color:var(--lab-focus);}
+ .seg{background:#0f1d2a;border:1px solid var(--lab-line);padding:4px;border-radius:10px;}
+ .seg button{color:var(--lab-muted);min-width:0;}
+ .seg .selected{background:#294861;color:#a7deff;border:1px solid #7596ac;box-shadow:none;}
+ #selection{color:var(--lab-muted);font-size:.89rem;}
+ #meterValue:not(:empty){background:#0d1c29;color:var(--lab-blue);border:1px solid #527a98;border-radius:10px;padding:14px;font:700 1.1rem/1.45 ui-monospace,monospace;overflow-wrap:anywhere;}
+ .bottom{background:#1b2d3e;border-top:1px solid var(--lab-line);flex-wrap:wrap;}
+ .bottom span{color:var(--lab-muted);}
+ #open-panel-screen,#panel-screen{background:#28465c;color:#edf5fb;border:1px solid #7795ad;}
+ .wire-sections{background:#192c3d;color:var(--lab-text);border:0;border-bottom:1px solid var(--lab-line);border-radius:0;box-shadow:none;margin:0;}
+ .wire-sections p,.flow-note{color:var(--lab-muted);}
+ .flow-note{background:#192c3d;border-bottom:1px solid var(--lab-line);}
+ .board #diagnosis:not([hidden]){background:#422f2d;color:#ffe3ca;border-left:4px solid #efbd89;}
+ .lamp-settings{background:var(--lab-surface);border:1px solid var(--lab-line);border-radius:16px;padding:22px;box-shadow:0 8px 26px #00000024;}
+ .lamp-settings h2{font-size:1.35rem;letter-spacing:-.025em;}
+ .lamp-settings>p{margin:8px 0 16px;}
+ .lamp-grid{gap:13px;}
+ .lamp-grid fieldset{background:#142332;border:1px solid var(--lab-line);border-radius:11px;padding:15px 13px;gap:8px;}
+ .lamp-grid legend{color:var(--lab-copper);padding:0 6px;font-size:.94rem;}
+ .lamp-grid span{color:var(--lab-blue);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
+ .lamp-settings #total-lamps{color:var(--lab-blue);margin-top:15px;}
+ .board.expanded-panel{background:var(--lab-page);}
+ .diagram-zoom{background:#1a2b3c;border-bottom:1px solid var(--lab-line);}
+ .diagram-zoom button{background:#223a50;color:var(--lab-text);}
+ @media(max-width:950px){.work{grid-template-columns:minmax(0,1fr);}.work aside{align-self:stretch;}}
+ @media(max-width:700px){
+  .installation-controls{padding:10px;gap:9px;}
+  .installation-controls .wire-color,.installation-controls .installation-power{flex:1 1 min(100%,145px);min-width:0;}
+  .installation-controls select{width:100%;}
+  .lamp-settings{padding:17px;}
+  .work aside{display:block;padding:16px;}
+  .work aside .form{display:grid;grid-template-columns:minmax(60px,auto) minmax(0,1fr);gap:8px;}
+  .work aside .form button{grid-column:1/-1;}
+  .bottom span{max-width:100%;margin-left:0;}
+ }
+}
