@@ -242,3 +242,22 @@ html.panel-open{overflow:hidden}
  #box-detail-svg{max-height:none}
  .inspect-header h2{font-size:1.2rem}
 }
+
+/* Cable selection and filters are view tools. Electrical connectivity is unchanged. */
+.wire-select-target{fill:none;stroke:transparent;stroke-width:13;pointer-events:stroke;cursor:pointer;touch-action:pan-y}
+.wire-select-target:hover,.wire-select-target:focus{stroke:#a4d5ef50;stroke-width:12}
+.wire-select-target[aria-pressed="true"]:focus{stroke:#f5cf8f50}
+.selected-wire-tools:not([hidden]){display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:10px 14px;background:#203549;border-left:3px solid #efbd89;border-bottom:1px solid #52667d}
+.wire-summary{flex:1 1 210px;color:#dceaf5;font-weight:650;font-size:.87rem;overflow-wrap:anywhere}
+.wire-edit-controls{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+.wire-edit-controls label{font-size:.8rem;color:#c9d8e5}
+.wire-edit-controls select{min-height:42px;background:#142332;border:1px solid #71869a;padding:6px 10px;border-radius:8px;color:#edf4fb}
+.wire-edit-controls button{min-height:42px;font-size:.82rem;padding:6px 11px}
+.wire-remove:not(:disabled){color:#ffd3ca;border-color:#b87e77;background:#473435}
+.wire-filters{display:flex;flex-wrap:wrap;align-items:end;gap:9px 14px;width:100%;border-top:1px solid #455970;padding-top:10px}
+.wire-filters .wire-color{flex:1 1 145px;min-width:0}
+.wire-filters select{width:100%}
+#filter-status{flex:1 1 100%;font-size:.8rem;color:#b9ccdb}
+#inspect-wire-tools{margin:0;border-left:0}
+#inspect-wire-tools[hidden],#selected-wire-tools[hidden]{display:none}
+@media(max-width:650px){.selected-wire-tools:not([hidden]){padding:8px 10px}.wire-edit-controls{width:100%}.wire-edit-controls select{flex:1;min-width:95px}.wire-edit-controls button{flex:1}.placement-line .seg,.inspect-tools .seg{flex:1 1 auto}.placement-line .seg button,.inspect-tools .seg button{white-space:normal;font-size:.8rem}}

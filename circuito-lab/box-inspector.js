@@ -23,7 +23,7 @@ function createBoxInspector(ctx){
  function refresh(){
   if(!dialog.open)return;
   const {wires,pick,meterPair,live,mode,selectedColor}=state(),active=document.activeElement;
-  const focusPin=active?.closest('[data-pin]')?.dataset.pin,focusList=active?.dataset.inspectTerminal,focusSplice=active?.dataset.inspectSplice,focusSwitch=active?.closest('[data-switch]')?.dataset.switch;
+  const focusWire=active?.dataset.wireIndex,focusPin=active?.closest('[data-pin]')?.dataset.pin,focusList=active?.dataset.inspectTerminal,focusSplice=active?.dataset.inspectSplice,focusSwitch=active?.closest('[data-switch]')?.dataset.switch;
   const box=ctx.boxes.get(current);
   svg.dataset.panel=String(current==='P');
   svg.setAttribute('viewBox',box?[box.x-12,box.y-12,246,224].join(' '):'3 41 187 530');
@@ -34,6 +34,8 @@ function createBoxInspector(ctx){
   clone.querySelectorAll('[data-pin]').forEach(n=>{if(!isHere(n.dataset.pin))n.remove()});
   clone.querySelectorAll('[data-switch]').forEach(n=>{const k=n.dataset.switch.replace(/^gfci-/,'').split(':')[0];if(k!==current)n.remove()});
   clone.querySelectorAll('[data-box],[data-board-section]').forEach(n=>n.remove());
+  clone.querySelectorAll('[data-wire-index]').forEach(n=>{const wire=wires[Number(n.dataset.wireIndex)];if(!wire?.[4]?.nodes.includes(current))n.remove()});
+
   clone.querySelectorAll('g[pointer-events="none"]').forEach(n=>{if(n.querySelector('animateMotion')||(!n.querySelector('path')&&n.id!=='wire-preview-layer'))n.remove()});
   // SVG resources are renamed so the cloned gradients never shadow the main board.
   const identifiers=new Map();
@@ -51,7 +53,7 @@ function createBoxInspector(ctx){
   el('inspect-prev').disabled=current===order[0];el('inspect-next').disabled=current===order.at(-1);
   el('inspect-origin').hidden=!pick||isHere(pick);
   el('inspect-origin').textContent=pick?'Volver al origen · '+(ctx.ownerOf(pick)==='P'?'Panel':ctx.ownerOf(pick)):'Volver al origen';
-  el('inspect-wire').setAttribute('aria-pressed',String(mode==='wire'));el('inspect-meter').setAttribute('aria-pressed',String(mode==='meter'));
+  el('inspect-wire').setAttribute('aria-pressed',String(mode==='wire'));el('inspect-meter').setAttribute('aria-pressed',String(mode==='meter'));el('inspect-select-wire').setAttribute('aria-pressed',String(mode==='select'));ctx.updateWireTools();
   el('inspect-color').value=selectedColor;el('inspect-color').disabled=live||mode!=='wire';
   el('inspect-power-state').textContent=live?'Activa':'Apagada';el('inspect-power-state').classList.toggle('live',live);
   el('inspect-power').textContent=live?'Desenergizar':'Energizar';
@@ -68,6 +70,7 @@ function createBoxInspector(ctx){
   syncPreview();
   if(focusList)el('inspect-terminals').querySelector('[data-inspect-terminal="'+focusList+'"]')?.focus({preventScroll:true});
   else if(focusSplice)el('inspect-terminals').querySelector('[data-inspect-splice="'+focusSplice+'"]')?.focus({preventScroll:true});
+  else if(focusWire!==undefined)svg.querySelector('[data-wire-index="'+focusWire+'"]')?.focus({preventScroll:true});
   else if(focusPin&&isHere(focusPin))byPin(focusPin)?.focus({preventScroll:true});
   else if(focusSwitch)svg.querySelector('[data-switch="'+focusSwitch+'"]')?.focus({preventScroll:true});
  }
@@ -101,7 +104,7 @@ function createBoxInspector(ctx){
  el('inspect-prev').onclick=()=>open(order[order.indexOf(current)-1]);
  el('inspect-next').onclick=()=>open(order[order.indexOf(current)+1]);
  el('inspect-origin').onclick=()=>{if(state().pick)open(ctx.ownerOf(state().pick))};
- el('inspect-wire').onclick=()=>ctx.setMode('wire');el('inspect-meter').onclick=()=>ctx.setMode('meter');
+ el('inspect-wire').onclick=()=>ctx.setMode('wire');el('inspect-meter').onclick=()=>ctx.setMode('meter');el('inspect-select-wire').onclick=()=>ctx.setMode('select');
  el('inspect-color').onchange=e=>ctx.setColor(e.target.value);
  el('inspect-power').onclick=ctx.togglePower;
  el('inspect-cancel').onclick=ctx.cancel;
@@ -130,12 +133,14 @@ function createBoxInspector(ctx){
  svg.addEventListener('pointercancel',()=>{gesture=null;ctx.clearPreview();syncPreview()});
  svg.addEventListener('pointerleave',()=>{if(!gesture){ctx.clearPreview();syncPreview()}});
  svg.addEventListener('click',e=>{
+  const hit=e.target.closest('[data-wire-index]');if(hit&&state().mode==='select'){ctx.chooseWire(Number(hit.dataset.wireIndex));return}
   const k=e.target.closest('[data-pin]')?.dataset.pin;
   if(k){if(performance.now()>=suppressUntil)choose(k)}
   else if(e.target.closest('[data-switch]'))ctx.activate(e)
  });
  svg.addEventListener('keydown',e=>{
   if(e.key!=='Enter'&&e.key!==' ')return;
+  const hit=e.target.closest('[data-wire-index]');if(hit&&state().mode==='select'){e.preventDefault();ctx.chooseWire(Number(hit.dataset.wireIndex));return}
   const k=e.target.closest('[data-pin]')?.dataset.pin;if(k){e.preventDefault();choose(k)}
   else if(e.target.closest('[data-switch]')){e.preventDefault();ctx.activate(e)}
  });

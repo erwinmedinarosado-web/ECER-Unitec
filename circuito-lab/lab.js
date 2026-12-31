@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id);
 const titles={lamp:'Luminaria',single:'Interruptor',three:'Interruptor 3 vías',outlet:'Receptáculo',240:'Receptáculo 240 V'};
 const labels={'P.1':'C1 · L1','P.2':'C2 · L2','P.3':'C3 · L1','P.4':'C4 · L2','P.N':'Neutro','P.T':'Tierra'};
 const palette=['#ffbd76','#83c6fb','#d2a6ff','#8ce2d1','#e99dad'];
-let redoStack=[];
+let undoStack=[],redoStack=[];
 let wires=[],switches={A:false,B:false,C:false,D:false},live=false,mode='wire',pick=null,meterPair=null,feedback='Selecciona dos terminales para instalar un conductor.',fault='',example='blank';
 const wireColors={auto:['Automático',''],negro:['Negro','#121212'],rojo:['Rojo','#ef5555'],azul:['Azul','#599eff'],blanco:['Blanco','#ffffff'],verde:['Verde','#59c86d'],amarillo:['Amarillo','#ffd54f'],naranja:['Naranja','#ff963c'],violeta:['Violeta','#c298ff'],gris:['Gris','#afb6bd'],marron:['Marrón','#ac744d']};
 const rows=[['1','2','3','4'],['A','B','C','D'],['W','X','Y','Z']];
@@ -118,7 +118,7 @@ for(const id of Object.keys(defaultSwitchTypes)){
   const incompatible=w=>w.slice(0,2).some(p=>p.startsWith(id+'.')&&!p.endsWith('.G')&&!switchSpecs[type].pins.includes(p.split('.')[1]));
   const removed=wires.filter(incompatible).length;
   function apply(){
-   redoStack=[];wires=wires.filter(w=>!incompatible(w));setSwitchType(id,type);
+   undoStack=[];redoStack=[];wires=wires.filter(w=>!incompatible(w));setSwitchType(id,type);
    for(const key of [id,id+':1',id+':2',id+':3'])delete switches[key];
    pick=meterPair=null;refreshOptions();feedback='Interruptor '+id+' actualizado.';render();
   }
@@ -131,7 +131,7 @@ function changePosition(d,pins,update){
  if(live)return;
  const keep=w=>w.slice(0,2).every(p=>!p.startsWith(d.id+'.')||p.endsWith('.G')||pins.includes(p.split('.')[1]));
  const next=wires.filter(keep),removed=wires.length-next.length;
- function apply(){redoStack=[];wires=next;update();pick=meterPair=null;refreshOptions();feedback='Posición '+d.id+' actualizada.';render()}
+ function apply(){undoStack=[];redoStack=[];wires=next;update();pick=meterPair=null;refreshOptions();feedback='Posición '+d.id+' actualizada.';render()}
  if(!removed){apply();return}
  modal('Cambiar posición '+d.id,'<p>Se retirarán '+removed+' conductor(es) conectado(s) a bornes que desaparecerán.</p><button id="replacePosition">Confirmar cambio</button>');
  $('replacePosition').onclick=()=>{$('modal').close();apply()};
@@ -149,6 +149,61 @@ const pos=Object.fromEntries(slots.map(({id,x,y})=>[id,[x,y+10]]));
 const lowerEntryY=boxes.get('W').y+39;
 const router=WiringRouter.create(rows,boxes,ownerOf,lowerEntryY);
 let tracedWire=null;
+let filterColor='all',filterConduit='all',filterSource='all';
+const conduitKey=(a,b)=>[a,b].sort().join('|');
+const conduitList=[['P','1'],['P','W']];
+for(const row of rows)for(let c=0;c<row.length-1;c++)conduitList.push([row[c],row[c+1]]);
+for(let r=0;r<rows.length-1;r++)for(let c=0;c<rows[r].length;c++)conduitList.push([rows[r][c],rows[r+1][c]]);
+const boxLabel=id=>id==='P'?'Panel':'Caja '+id;
+$('filter-color').innerHTML='<option value="all">Todos los colores</option>'+colorOptions('auto').replace(' selected','');
+$('filter-conduit').innerHTML='<option value="all">Todos los conductos</option>'+conduitList.map(([a,b])=>'<option value="'+conduitKey(a,b)+'">'+boxLabel(a)+' ↔ '+boxLabel(b)+'</option>').join('');
+function installedThrough(wire,key){
+ const nodes=wire[4]?.nodes||[];
+ return nodes.slice(1).some((node,i)=>conduitKey(nodes[i],node)===key&&!wire[3]?.includes(i+1));
+}
+function visibleWire(wire){return (filterColor==='all'||(wire[2]||'auto')===filterColor)&&(filterConduit==='all'||installedThrough(wire,filterConduit))&&(filterSource==='all'||wire.slice(0,2).includes(filterSource));}
+function resetFilters(){filterColor=filterConduit=filterSource='all';}
+function chooseWire(index,{reset=false}={}){
+ const wire=wires[index];if(!wire){tracedWire=null;render();return}
+ if(reset&&!visibleWire(wire))resetFilters();
+ tracedWire=wire;pick=meterPair=null;
+ $('second').value='';feedback='Conductor C'+(index+1)+' seleccionado.';
+ render();
+}
+function clearWire(){tracedWire=null;resetFilters();render()}
+function wireSnapshot(){return {wires:JSON.parse(JSON.stringify(wires)),selected:wires.indexOf(tracedWire)}}
+function recordWireEdit(){undoStack.push(wireSnapshot());if(undoStack.length>60)undoStack.shift();redoStack=[]}
+function restoreWireSnapshot(snapshot,message){wires=snapshot.wires;tracedWire=wires[snapshot.selected]||null;resetFilters();pick=meterPair=null;fault='';$('second').value='';feedback=message;render()}
+function changeWireColor(index,color){
+ if(live||!wires[index]||!Object.hasOwn(wireColors,color))return;
+ if((wires[index][2]||'auto')===color)return;recordWireEdit();wires[index][2]=color;if(!visibleWire(wires[index]))resetFilters();
+ feedback='Color del conductor C'+(index+1)+' actualizado.';render();
+}
+function removeWire(index){
+ if(live||!wires[index])return;
+ recordWireEdit();const removed=wires[index];wires.splice(index,1);
+ if(tracedWire===removed)tracedWire=null;
+ feedback='Conductor C'+(index+1)+' retirado.';render();
+}
+function updateWireTools(prefix,wire,index){
+ const panel=$(prefix==='inspect'?'inspect-wire-tools':'selected-wire-tools');
+ const info=$(prefix==='inspect'?'inspect-wire-info':'selected-wire-info');
+ const select=$(prefix==='inspect'?'inspect-wire-edit-color':'selected-wire-color');
+ const remove=$(prefix==='inspect'?'inspect-wire-remove':'selected-wire-remove');
+ const clear=$(prefix==='inspect'?'inspect-wire-clear':'selected-wire-clear');
+ panel.hidden=!wire;
+ if(!wire)return;
+ const sections=conductorSections(wire),missing=wire[3]||[];
+ info.textContent='C'+(index+1)+' · '+wire[0]+' → '+wire[1]+' · '+(sections.length-missing.length)+'/'+sections.length+' tramos · '+(missing.length?'Abierto':'Completo');
+ select.innerHTML=colorOptions(wire[2]||'auto');select.disabled=remove.disabled=live;
+ select.onchange=()=>changeWireColor(index,select.value);remove.onclick=()=>removeWire(index);clear.onclick=clearWire;
+ if(prefix==='main'){$('selected-wire-sections').disabled=live;$('selected-wire-sections').onclick=()=>{sectionEditor.open=true;render()}}
+}
+for(const [id,set] of [['filter-color',v=>filterColor=v],['filter-conduit',v=>filterConduit=v],['filter-source',v=>filterSource=v]]){
+ $(id).onchange=e=>{set(e.target.value);if(tracedWire&&!visibleWire(tracedWire))tracedWire=null;render()};
+}
+$('reset-filters').onclick=()=>{resetFilters();tracedWire=null;render()};
+
 let labView=true,flowPaused=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
 $('panel-view').onchange=()=>{labView=$('panel-view').value==='lab';render()};
 $('flow-pause').onclick=()=>{flowPaused=!flowPaused;render()};
@@ -164,7 +219,7 @@ function displayColor(wire){
  return palette[hash%palette.length];
 }
 const sectionEditor=$('wire-sections');
-$('wire-route').onchange=()=>{tracedWire=wires[Number($('wire-route').value)]||null;render()};
+$('wire-route').onchange=()=>chooseWire(Number($('wire-route').value),{reset:true});
 function conductorSections(wire){return router.sections(wire,pos)}
 
 function toggleSection(index){
@@ -174,7 +229,7 @@ function toggleSection(index){
  const missing=new Set(tracedWire[3]);
  const install=missing.delete(index);
  if(!install)missing.add(index);
- tracedWire[3]=[...missing];redoStack=[];
+ recordWireEdit();tracedWire[3]=[...missing];if(!visibleWire(tracedWire))resetFilters();
  meterPair=null;
  feedback=(install?'Tramo añadido: ':'Tramo retirado: ')+sections[index].label+'. '+(missing.size?'El cable está abierto.':'El cable tiene continuidad.');
  render();
@@ -433,6 +488,11 @@ function render(){
  if(selected<0)tracedWire=null;
  routePicker.innerHTML='<option value="-1">Todos los cables</option>'+wires.map(([a,b,,missing],i)=>'<option value="'+i+'">C'+(i+1)+' · '+a+' → '+b+(missing?.length?' · abierto':'')+'</option>').join('');
  routePicker.value=String(selected);routePicker.disabled=!wires.length;
+ $('filter-color').value=filterColor;$('filter-conduit').value=filterConduit;$('filter-source').value=filterSource;
+ const shown=wires.filter(visibleWire).length;
+ $('filter-status').textContent=shown+' de '+wires.length+' conductores visibles. El filtro no cambia las conexiones eléctricas.';
+ updateWireTools('main',tracedWire,selected);
+
  const editing=sectionEditor.open&&selected>=0&&!live;
  $('start-by-section').disabled=live;
  $('section-options').innerHTML=selected<0?'Selecciona un cable en «Seguir un cable».':routes[selected].map(({label},index)=>{
@@ -445,13 +505,17 @@ function render(){
  $('flow-pause').textContent=flowPaused?'Reanudar animación':'Pausar animación';
  $('flow-pause').setAttribute('aria-pressed',String(flowPaused));
  const meters=new Map(live&&labView?result.wireMeasurements().map((reading,index)=>[complete[index],reading]):[]);
- let markers='',topWire='',sectionTargets='';
+ let markers='',topWire='',sectionTargets='',wireTargets='';
  let paths=wires.map((wire,j)=>{const [a,b,color,missing=[]]=wire;let col=displayColor(wire);
  const active=j===selected;
+ if(!visibleWire(wire))return '';
  const sections=routes[j];
  const installed=sections.map(({points},index)=>missing.includes(index)?'':pathData(points)).join(' ');
  const pts=sections.flatMap(({points})=>points);
  const path=missing.length?installed:pathData(pts);
+ if(mode==='select'&&path.trim()){
+  wireTargets+='<path class="wire-select-target" data-wire-index="'+j+'" role="button" tabindex="0" aria-pressed="'+active+'" aria-label="Seleccionar conductor C'+(j+1)+' · '+name(a)+' a '+name(b)+'" d="'+path+'"><title>C'+(j+1)+' · '+name(a)+' → '+name(b)+'</title></path>';
+ }
  if(editing&&active){
   sectionTargets=sections.map(({points},index)=>{
    const sectionPath=pathData(points);
@@ -480,19 +544,19 @@ function render(){
  const line='<g pointer-events="none" opacity="'+(selected<0||active?1:.16)+'"><title>C'+(j+1)+' · '+name(a)+' → '+name(b)+'</title><path d="'+path+'" fill="none" stroke="'+(active?'#fff':'#768491')+'" stroke-width="'+(active?6:3.6)+'"/><path d="'+path+'" fill="none" stroke="'+col+'" stroke-width="'+(active?4:2.2)+'" stroke-linejoin="round"/>'+(active&&!labView?'<path class="wire-trace" d="'+path+'" fill="none" stroke="'+(color==='blanco'?'#263844':'#fff')+'" stroke-width="1.6" stroke-dasharray="5 13"/>':'')+'</g>';
  if(active){topWire=line;return ''}
  return line}).join('');
- svg.innerHTML=base+paths+topWire+markers+sectionTargets+'<g id="wire-preview-layer" pointer-events="none"></g>'+controls+pins;
+ svg.innerHTML=base+paths+topWire+markers+wireTargets+sectionTargets+'<g id="wire-preview-layer" pointer-events="none"></g>'+controls+pins;
  decorateTerminals(svg);
  previewKey='';$('placement-preview').textContent='';
  
  $('power').textContent=live?'Desenergizar':'Energizar tablero';$('powerState').textContent=live?'ACTIVA':'APAGADA';$('powerState').style.background=live?'#c8ef9d':'#edf0eb';
  $('wire').className=mode==='wire'?'selected':'';$('meter').className=mode==='meter'?'selected':'';
- $('wire').setAttribute('aria-pressed',String(mode==='wire'));$('meter').setAttribute('aria-pressed',String(mode==='meter'));
+ $('wire').setAttribute('aria-pressed',String(mode==='wire'));$('meter').setAttribute('aria-pressed',String(mode==='meter'));$('select-wire').setAttribute('aria-pressed',String(mode==='select'));
  $('wireColor').value=selectedColor;
  $('wire-palette').querySelectorAll('button').forEach(button=>{button.disabled=live||mode!=='wire';button.setAttribute('aria-pressed',String(button.dataset.color===selectedColor))});
  $('cancel-placement').disabled=!pick&&!meterPair;
- $('first').value=pick||'';$('connect').textContent=mode==='wire'?'Instalar conductor':'Medir tensión/voltaje';$('connect').disabled=mode==='wire'&&live;
- $('selection').textContent=pick?'Origen: '+name(pick)+' · Selecciona el destino':mode==='wire'?(live?'Desenergiza para colocar conductores.':'Elige un color · Toca dos bornes o arrastra entre ellos.'):'Toca dos puntos para medir tensión/voltaje.';
- $('counter').textContent=wires.length+' conductores';$('undo').disabled=live||!wires.length;$('redo').disabled=live||!redoStack.length;
+ $('first').value=pick||'';$('first').disabled=$('second').disabled=mode==='select';$('connect').textContent=mode==='wire'?'Instalar conductor':'Medir tensión/voltaje';$('connect').disabled=mode==='select'||mode==='wire'&&live;
+ $('selection').textContent=pick?'Origen: '+name(pick)+' · Selecciona el destino':mode==='wire'?(live?'Desenergiza para colocar conductores.':'Elige un color · Toca dos bornes o arrastra entre ellos.'):mode==='meter'?'Toca dos puntos para medir tensión/voltaje.':'Toca un conductor para destacar su recorrido o usa «Seguir un cable».';
+ $('counter').textContent=wires.length+' conductores';$('undo').disabled=live||(!wires.length&&!undoStack.length);$('redo').disabled=live||!redoStack.length;
  $('feedback').textContent=feedback;
  $('meterValue').textContent='';if(meterPair){let [a,b]=meterPair,v=result.read(a,b);
  $('meterValue').textContent=(live?(v===null?'Sin referencia':Math.round(v*10)/10+' V'):'0 V · apagado')+' ('+meterPair.join(' ↔ ')+')'}
@@ -501,13 +565,15 @@ function render(){
  save();inspector.refresh()
 }
 function pair(a,b){
+ if(mode==='select')return;
  if(!a||!b){feedback='Selecciona origen y destino.'}
  else if(a===b){feedback='Selecciona dos terminales diferentes.'}
  else if(mode==='meter'){meterPair=[a,b];feedback='Lectura entre '+name(a)+' y '+name(b)+'.'}
  else if(live){feedback='Desenergiza antes de editar.'}
  else{
-  redoStack=[];const installed=[a,b,selectedColor];
+  recordWireEdit();const installed=[a,b,selectedColor];
   wires.push(installed);
+  resetFilters();
   router.prepare(wires);
   fault='';
   tracedWire=sectionEditor.open||$('start-by-section').checked?installed:null;
@@ -521,6 +587,7 @@ function pair(a,b){
  pick=null;$('second').value='';render();
 }
 function terminal(k){
+ if(mode==='select')return;
  if(mode==='wire'&&live){feedback='Para medir, elige Medir. Para modificar, desenergiza.';render();return}
  if(pick===null){pick=k;feedback='Ahora selecciona el otro extremo.';render()}
  else if(pick===k){cancelPlacement()}
@@ -636,29 +703,37 @@ diagram.addEventListener('pointerup',e=>{
 diagram.addEventListener('pointercancel',e=>{
  if(gesture?.id!==e.pointerId)return;gesture=null;diagram.classList.remove('placement-dragging');clearPreview()
 });
-$('diagram').onclick=activate;$('diagram').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){let target=e.target.closest('[data-pin],[data-switch],[data-slot],[data-box]');if(target){e.preventDefault();let k=target.dataset.pin||target.dataset.switch;activate(e);$('diagram').querySelector('[data-pin="'+k+'"],[data-switch="'+k+'"]')?.focus()}}};
+$('diagram').onclick=activate;$('diagram').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){let target=e.target.closest('[data-pin],[data-switch],[data-slot],[data-box],[data-wire-index],[data-board-section]');if(target){e.preventDefault();let k=target.dataset.pin||target.dataset.switch,wireIndex=target.dataset.wireIndex;activate(e);if(wireIndex!==undefined)$('diagram').querySelector('[data-wire-index="'+wireIndex+'"]')?.focus();else $('diagram').querySelector('[data-pin="'+k+'"],[data-switch="'+k+'"]')?.focus()}}};
 sectionEditor.ontoggle=render;
 $('section-options').onclick=e=>{
  const section=e.target.closest('[data-section]');
  if(section)toggleSection(Number(section.dataset.section));
 };
 $('first').onchange=()=>{pick=$('first').value||null;render();if(pick&&$('second').value)previewPlacement(pick,$('second').value,null)};$('second').onchange=()=>{if(pick&&$('second').value)previewPlacement(pick,$('second').value,null);else clearPreview()};$('connect').onclick=()=>pair($('first').value,$('second').value);
-function setMode(m){mode=m;pick=null;meterPair=null;$('second').value='';render()}
-for(let m of ['wire','meter'])$(m).onclick=()=>setMode(m);
+function setMode(m){mode=m;pick=null;meterPair=null;$('second').value='';if(m==='select')sectionEditor.open=false;render()}
+for(let m of ['wire','meter'])$(m).onclick=()=>setMode(m);$('select-wire').onclick=()=>setMode('select');
 $('power').onclick=()=>{live=!live;reportActive=live;pick=null;fault='';feedback=live?'Tablero energizado. Acciona un interruptor o mide entre dos terminales.':'Tablero desenergizado. Puedes editar los conductores.';render()};
-$('undo').onclick=()=>{if(!live&&wires.length){redoStack.push(wires.pop());pick=null;feedback='Último conductor retirado.';render()}};
-$('redo').onclick=()=>{if(!live&&redoStack.length){const restored=redoStack.pop();wires.push(restored);tracedWire=sectionEditor.open?restored:null;pick=null;feedback='Conductor restaurado.';render()}};
+$('undo').onclick=()=>{
+ if(live||(!undoStack.length&&!wires.length))return;
+ redoStack.push(wireSnapshot());
+ if(undoStack.length)restoreWireSnapshot(undoStack.pop(),'Última edición de cableado deshecha.');
+ else{wires.pop();tracedWire=null;pick=meterPair=null;render()}
+};
+$('redo').onclick=()=>{
+ if(live||!redoStack.length)return;
+ undoStack.push(wireSnapshot());restoreWireSnapshot(redoStack.pop(),'Edición de cableado restaurada.');
+};
 $('entries').onchange=e=>{
  if(live||e.target.dataset.color===undefined||!Object.hasOwn(wireColors,e.target.value))return;
  const index=Number(e.target.dataset.color);
- wires[index][2]=e.target.value;redoStack=[];render();
+ changeWireColor(index,e.target.value);
  $('entries').querySelector('[data-color="'+index+'"]')?.focus();
 };
-$('entries').onclick=e=>{if(e.target.dataset.remove!==undefined&&!live){wires.splice(+e.target.dataset.remove,1);redoStack=[];feedback='Conductor retirado.';render()}};
+$('entries').onclick=e=>{if(e.target.dataset.remove!==undefined&&!live){removeWire(+e.target.dataset.remove)}};
 function modal(t,html){$('modalTitle').textContent=t;$('modalBody').innerHTML=html;if(!$('modal').open)$('modal').showModal()}
 $('close').onclick=()=>$('modal').close();
 const lessons={four:['Control desde tres puntos','Dos interruptores de tres vías y uno de cuatro vías controlan la luminaria 1.'],blank:['Cableado libre','Comienza con el panel sin conductores.'],parallel:['Luminarias en paralelo','Dos lámparas de 120 V controladas por A.'],series:['Luminarias en serie','Compara la caída de tensión/voltaje en dos lámparas.'],three:['Control desde dos puntos','Los interruptores B y C controlan la luminaria 3.'],outlets:['Receptáculos de 120 y 240 V','Dos ramales de 120 V y un receptáculo bipolar de 240 V.']};
-function applyExample(k){redoStack=[];reportActive=false;if(k!=='blank')for(const d of deviceList){d.empty=false;if(d.model)configureOutlet(d,defaultOutlets[d.id])}if(k!=='blank')for(const [id,type] of Object.entries(defaultSwitchTypes))setSwitchType(id,k==='four'&&id==='A'?'four':type);const allocated=new Set();refreshOptions();wires=modelExamples[k].map(w=>[...w]);// Branches in the prepared exercises use splice points and one lead to each device contact.
+function applyExample(k){undoStack=[];redoStack=[];resetFilters();tracedWire=null;reportActive=false;if(k!=='blank')for(const d of deviceList){d.empty=false;if(d.model)configureOutlet(d,defaultOutlets[d.id])}if(k!=='blank')for(const [id,type] of Object.entries(defaultSwitchTypes))setSwitchType(id,k==='four'&&id==='A'?'four':type);const allocated=new Set();refreshOptions();wires=modelExamples[k].map(w=>[...w]);// Branches in the prepared exercises use splice points and one lead to each device contact.
  const counts=new Map();
  for(const wire of wires)for(const end of wire.slice(0,2))if(!end.startsWith('P.'))counts.set(end,(counts.get(end)||0)+1);
  for(const [end,count] of counts)if(count>1){
@@ -669,10 +744,11 @@ function applyExample(k){redoStack=[];reportActive=false;if(k!=='blank')for(cons
 function confirmLoad(k){if(!wires.length){applyExample(k);return}modal('¿Reemplazar el cableado?','<p>La configuración seleccionada sustituirá el cableado y los empalmes. Los ejemplos con cableado también ocuparán las posiciones y cargarán sus tipos de interruptor y receptáculo.</p><button class="option" id="confirm">Cargar '+lessons[k][0]+'</button>');$('confirm').onclick=()=>applyExample(k)}
 $('examples').onclick=()=>{modal('Configuraciones',Object.entries(lessons).map(([k,[t,d]])=>'<button class="option" data-example="'+k+'">'+t+'<p>'+d+'</p></button>').join(''));document.querySelectorAll('[data-example]').forEach(b=>b.onclick=()=>confirmLoad(b.dataset.example))};
 $('clear').onclick=()=>confirmLoad('blank');
-$('help').onclick=()=>modal('Cómo usar el taller','<p><b>Cablear.</b> Con el tablero apagado, elige un color y toca el origen y el destino, o arrastra de un borne a otro. La línea discontinua muestra una vista previa antes de soltar. Usa Cancelar o Escape para descartar la selección. También puedes elegir origen y destino por nombre. Puedes conectar varios conductores al mismo borne en el simulador. Las derivaciones también se pueden representar con un empalme junto a la caja. En el receptáculo dúplex, H y H₂ comparten la lengüeta de fase; N y N₂ comparten la de neutro. Elige el color antes de conectar o cámbialo en Conductores instalados. Elige un empalme de la caja y cambia su conector entre capuchón y palanca. El tornillo verde de la caja admite un conductor independiente de la tierra del dispositivo. Los cables conectados al mismo empalme comparten continuidad eléctrica.</p><p><b>Probar.</b> Energiza, acciona A, B, C o D y observa las lecturas. Usa Medir para comparar dos puntos. Una isla sin referencia aparece como flotante.</p><p><b>Alimentación.</b> Modelo monofásico dividido de 120/240 V. C1 y C3 corresponden a L1, C2 y C4 a L2. C3 y C4 representan un ramal bipolar. N es neutro y T es tierra de equipos.</p><p><b>Modelo.</b> Cada luminaria usa una resistencia equivalente según los vatios seleccionados a 120 V. El ejercicio en serie permite estudiar la división de voltaje. Los receptáculos se miden sin carga. La protección simulada detecta conexiones incompatibles. El taller omite dimensionamiento, corriente de disparo y verificación normativa.</p>');
+$('help').onclick=()=>modal('Cómo usar el taller','<p><b>Cablear.</b> Con el tablero apagado, elige un color y toca el origen y el destino, o arrastra de un borne a otro. La línea discontinua muestra una vista previa antes de soltar. Usa Cancelar o Escape para descartar la selección. También puedes elegir origen y destino por nombre. Puedes conectar varios conductores al mismo borne en el simulador. Las derivaciones también se pueden representar con un empalme junto a la caja. En el receptáculo dúplex, H y H₂ comparten la lengüeta de fase; N y N₂ comparten la de neutro. Elige el color antes de conectar. En Seleccionar cable, toca un conductor para destacar su ruta y cambiar su color o retirarlo. Los filtros de color, conducto y alimentador directo solo afectan la vista. Elige un empalme de la caja y cambia su conector entre capuchón y palanca. El tornillo verde de la caja admite un conductor independiente de la tierra del dispositivo. Los cables conectados al mismo empalme comparten continuidad eléctrica.</p><p><b>Probar.</b> Energiza, acciona A, B, C o D y observa las lecturas. Usa Medir para comparar dos puntos. Una isla sin referencia aparece como flotante.</p><p><b>Alimentación.</b> Modelo monofásico dividido de 120/240 V. C1 y C3 corresponden a L1, C2 y C4 a L2. C3 y C4 representan un ramal bipolar. N es neutro y T es tierra de equipos.</p><p><b>Modelo.</b> Cada luminaria usa una resistencia equivalente según los vatios seleccionados a 120 V. El ejercicio en serie permite estudiar la división de voltaje. Los receptáculos se miden sin carga. La protección simulada detecta conexiones incompatibles. El taller omite dimensionamiento, corriente de disparo y verificación normativa.</p>');
 const inspector=createBoxInspector({
  rows,boxes,diagram,positions:pos,ownerOf,terminals:allTerminals,name,colorOptions,color:displayColor,
- state:()=>({wires,pick,meterPair,live,mode,selectedColor}),
+ state:()=>({wires,pick,meterPair,live,mode,selectedColor,tracedWire}),
+ chooseWire,updateWireTools:()=>updateWireTools('inspect',tracedWire,wires.indexOf(tracedWire)),
  boxTitle:id=>id==='P'?'Sistema simulado 120/240 V · fase dividida':(()=>{
   const d=deviceList.find(dev=>dev.id===id);
   return d.empty?'Caja sin dispositivo':d.type==='lamp'?lampTypes[lamps[id].type].name:d.model||switchSpecs[d.type]?.label||titles[d.type]
