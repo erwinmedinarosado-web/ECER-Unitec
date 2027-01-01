@@ -6,7 +6,9 @@
  if(!nav)return;
  const create=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n};
  const directLinks=Array.from(nav.children).filter(n=>n.tagName==='A');
- const find=href=>directLinks.find(a=>a.getAttribute('href')===href);
+ const academyRoot=new URL('/',location.href);
+ const resolve=href=>new URL(href,academyRoot).href;
+ const find=href=>directLinks.find(a=>a.href===resolve(href));
  const existingResource=nav.querySelector('details.resources-nav');
  const makeGroup=(label,hrefs)=>{
   const links=hrefs.map(find).filter(Boolean);
@@ -16,7 +18,7 @@
   group.append(title,menu);links.forEach(a=>menu.append(a));return group;
  };
  const home=find('index.html'),study=find('index.html#estudio'),dates=find('examenes.html');
- const labs=makeGroup('Laboratorios',['circuitos.html','laboratorio-cc.html']);
+ const labs=makeGroup('Laboratorios',['circuitos.html','laboratorio-cc.html','circuito-lab/guided.html','recorridos-unitec.html']);
  const material=makeGroup('Material de estudio',['repaso.html','practica.html','originales.html']);
  // Reuse the original nodes, labels, hrefs and active-page markers.
  const order=[home,study,labs,material,dates,existingResource].filter(Boolean);
@@ -55,8 +57,7 @@
  const systemDark=window.matchMedia('(prefers-color-scheme: dark)');
  function syncTheme(){
   const theme=document.documentElement.dataset.theme;
-  const lab=!!document.querySelector('.workbench');
-  meta.content=lab||theme==='dark'||(theme==='system'&&systemDark.matches)?'#101722':'#f1f4f7';
+  meta.content=theme==='dark'||(theme==='system'&&systemDark.matches)?'#101722':'#f1f4f7';
  }
  syncTheme();new MutationObserver(syncTheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
  systemDark.addEventListener('change',syncTheme);
@@ -67,6 +68,7 @@
   ['Simulador de circuitos','circuitos.html','Cableado, instalaciones, receptáculos, interruptores, luminarias, empalmes, 120 V, 240 V'],
   ['Laboratorio de circuitos CA/CC','laboratorio-cc.html','Osciloscopio, corriente alterna, continua, resistor, diodo, capacitor, motor, tensión, voltaje, potencia, resistencia, amperaje'],
   ['Prácticas guiadas de instalaciones','circuito-lab/guided.html','Taller, conexión, conductor, tubería'],
+  ['Práctica de recorridos','recorridos-unitec.html','Canalización, cajas, interruptor y luminaria'],
   ['Repaso: materiales e identificación','repaso.html#materiales','Cajas, tubería, conectores, canalización, acoplamiento'],
   ['Repaso: puesta a tierra y unión','repaso.html#tierra','Neutro, electrodo, conductor de tierra, unión'],
   ['Repaso: conductores y protecciones','repaso.html#conductores','AWG, THHN, THWN, protección, interruptor automático'],
@@ -99,7 +101,7 @@
  const results=create('div','academy-search-results');body.append(label,input,summary,results);dialog.append(top,body);document.body.append(dialog);
  function resultLink(name,href,detail){
   const a=create('a','academy-search-link'),strong=create('strong','',name);
-  a.href=href;a.append(strong);if(detail)a.append(create('span','',detail));return a;
+  a.href=resolve(href);a.append(strong);if(detail)a.append(create('span','',detail));return a;
  }
  function render(){
   const term=input.value.trim();const q=normal(term),words=q.split(/\s+/).filter(Boolean);

@@ -11,6 +11,8 @@
   function renderPage() {
    const doc=data.documents.find(d=>d.id===select.value),number=Number(pages.value)||1;
    const page=doc.pages.find(p=>p.number===number);
+   byId('anterior-original').disabled=pages.selectedIndex<=0;
+   byId('siguiente-original').disabled=pages.selectedIndex>=pages.options.length-1;
    renderLegalNotes(doc.id,number,byId('correcciones-legales-original'));
    byId('titulo-original').textContent=doc.id.replace('_',' ');
    byId('contenido-fuente').hidden=true;
@@ -31,6 +33,8 @@
    for(const {doc,page} of found){const button=document.createElement('button');button.className='secondary';button.textContent=doc.id.replace('_',' ')+' · página '+page.number;button.onclick=()=>openDocument(doc.id,page.number);results.append(button);}
   }
   select.onchange=()=>openDocument(select.value);pages.onchange=renderPage;search.oninput=searchPages;
+  byId('anterior-original').onclick=()=>{if(pages.selectedIndex>0){pages.selectedIndex--;renderPage()}};
+  byId('siguiente-original').onclick=()=>{if(pages.selectedIndex<pages.options.length-1){pages.selectedIndex++;renderPage()}};
   const match=location.hash.match(/^#(EXAMEN_\d+[A-Z]?)\/(\d+)$/);
   openDocument(match&&data.documents.some(d=>d.id===match[1])?match[1]:data.documents[0].id,match?Number(match[2]):1);searchPages();
  } catch(error) { byId('estado-original').textContent='No se pudieron cargar los originales. Vuelve a intentarlo.';console.error(error); }

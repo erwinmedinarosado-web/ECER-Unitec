@@ -24,7 +24,7 @@
   overflow: auto;
   overscroll-behavior: contain;
 }
-[data-zoom-viewport].diagram-is-zoomed > #diagram {
+[data-zoom-viewport].diagram-is-zoomed > :is(#diagram,[data-zoom-content]) {
   display: block;
   width: var(--zoom-width);
   height: var(--zoom-height);

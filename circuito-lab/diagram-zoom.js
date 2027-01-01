@@ -1,7 +1,9 @@
 (() => {
   const toolbar = document.querySelector('.diagram-zoom');
   const viewport = document.querySelector('[data-zoom-viewport]');
-  const diagram = viewport.querySelector('svg');
+  if (!toolbar || !viewport) return;
+  const diagram = viewport.querySelector('[data-zoom-content]') || viewport.querySelector('svg');
+  if (!diagram) return;
   const panel = viewport.closest('section');
   const zoomOut = toolbar.querySelector('[data-zoom-out]');
   const zoomIn = toolbar.querySelector('[data-zoom-in]');
@@ -12,8 +14,9 @@
 
   function drawingBounds() {
     const box = diagram.getBoundingClientRect();
-    const viewBox = diagram.viewBox.baseVal;
-    const ratio = viewBox.width / viewBox.height;
+    const viewBox = diagram.viewBox?.baseVal;
+    const ratio = viewBox?.width > 0 && viewBox?.height > 0 ? viewBox.width / viewBox.height : box.width / box.height;
+    if (!Number.isFinite(ratio) || ratio <= 0) return {width:0,height:0,left:box.left,top:box.top};
     const width = Math.min(box.width, box.height * ratio);
     const height = width / ratio;
     return {
@@ -58,6 +61,7 @@
   const refresh = () => { if (percent !== 100) apply(percent); };
   window.addEventListener('resize', refresh);
   const observer = new MutationObserver(refresh);
-  observer.observe(panel, { attributes: true, attributeFilter: ['class'] });
+  if(panel) observer.observe(panel, { attributes: true, attributeFilter: ['class'] });
   observer.observe(diagram, { attributes: true, attributeFilter: ['viewBox'] });
 })();
+

@@ -13,7 +13,7 @@ function modal(title,html){$('title').textContent=title;$('content').innerHTML=h
 $('close').onclick=()=>dialog.close();
 const msg=t=>$('message').textContent=t;
 function list(){modal('Prácticas',lessons.map((s,n)=>'<button class="option" data-lesson="'+n+'"><small>'+s.type+'</small>'+s.name+'</button>').join(''));document.querySelectorAll('[data-lesson]').forEach(b=>b.onclick=()=>{load(+b.dataset.lesson);dialog.close()})}
-$('choose').onclick=list;document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{if(b.dataset.view==='list')list();else if(b.dataset.view==='progress')modal('Tu progreso',lessons.map((s,n)=>'<p>'+(completed.includes(n)?'✓ Completada':'○ Pendiente')+' · '+s.name+'</p>').join(''));else dialog.close()});
+$('choose').onclick=list;document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{if(b.dataset.view==='list')list();else if(b.dataset.view==='progress')modal('Tu progreso',lessons.map((s,n)=>'<p>'+(completed.includes(n)?'✓ Completada':'○ Pendiente')+' · '+s.name+'</p>').join(''));else dialog.close()});
 $('help').onclick=()=>modal('Cómo practicar','<p>Selecciona dos puntos del plano para tender el cable o la tubería. Después, toca un punto, elige un terminal y repite en el extremo del mismo tramo.</p><p>L = línea, N = neutro, T = tierra de equipos. S1 y S2 son los bornes del interruptor. En la caja, N representa un empalme y T representa el conjunto de puesta a tierra.</p><p>Trabaja con el circuito virtual desenergizado. La verificación evalúa las conexiones de este ejercicio. El modelo omite dimensionamiento, soportes, protecciones y pruebas de campo.</p>');
 function devices(){return i===2?[0,3]:[0,1,2]}
 function expectedRoutes(){return i===2?['03']:['01','12']}
