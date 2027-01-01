@@ -221,3 +221,15 @@ html[data-academy="guided"] .canvas.diagram-is-zoomed #drawing{max-height:none}
  html[data-academy="reading"] #exam .option:has(input:checked){box-shadow:inset 3px 0 var(--selection-border)}
  html[data-academy="reading"] .calendar-key a{display:block;margin-left:23px;min-height:44px;width:fit-content;padding:8px 0}
 }
+
+/* Keep segmented wiring actions readable when the toolbar gets narrower. */
+html[data-academy="wiring"] :is(.placement-line,.inspect-tools) .seg {
+  max-width:100%; min-width:0; flex:1 1 auto; flex-wrap:wrap;
+}
+html[data-academy="wiring"] :is(.placement-line,.inspect-tools) .seg button {
+  flex:1 1 auto; min-width:max-content; overflow-wrap:normal; word-break:normal;
+  white-space:normal; padding-inline:10px;
+}
+html[data-academy="wiring"] #box-inspector .inspect-diagram .inspect-caption {
+  color:#c9d8e5;
+}
